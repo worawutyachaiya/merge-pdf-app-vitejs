@@ -34,6 +34,7 @@ export const generalDocumentLayout = (
 ) => {
   const allowed = new Set<string>(generalDocumentColumnOrder)
   const migrate = (saved.columnOrderVersion ?? 0) < generalDocumentLayoutVersion
+  const sorting = saved.sorting?.filter(sort => allowed.has(sort.id))
   return {
     columnOrder: resolveColumnOrder(migrate ? [] : (saved.columnOrder ?? []), generalDocumentColumnOrder, false),
     columnOrderVersion: generalDocumentLayoutVersion,
@@ -48,8 +49,8 @@ export const generalDocumentLayout = (
       right: (saved.columnPinning?.right ?? []).filter(id => allowed.has(id))
     },
     columnFilters: (saved.columnFilters ?? []).filter(filter => allowed.has(filter.id)),
-    sorting: saved.sorting?.filter(sort => allowed.has(sort.id)).length
-      ? saved.sorting.filter(sort => allowed.has(sort.id))
-      : [{ id: 'UPDATE_DATE', desc: true }]
+    sorting: saved.sorting?.length === 0
+      ? []
+      : sorting?.length ? sorting : [{ id: 'UPDATE_DATE', desc: true }]
   }
 }

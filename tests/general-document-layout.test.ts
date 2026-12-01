@@ -36,3 +36,16 @@ test('new library layouts keep user choices while dropping stale accounting colu
   assert.deepEqual(layout.sorting, [{ id: 'JOB_TITLE', desc: false }])
   assert.equal(layout.needsColumnOrderMigration, false)
 })
+
+test('cleared sorting stays cleared when saved preferences are loaded again', () => {
+  for (const columnOrderVersion of [1, 2]) {
+    const saved = JSON.parse(JSON.stringify({ columnOrderVersion, sorting: [] }))
+    const loaded = generalDocumentLayout(saved)
+    assert.deepEqual(loaded.sorting, [])
+    assert.deepEqual(generalDocumentLayout(JSON.parse(JSON.stringify(loaded))).sorting, [])
+  }
+})
+
+test('profiles without a saved sorting choice retain the initial date order', () => {
+  assert.deepEqual(generalDocumentLayout().sorting, [{ id: 'UPDATE_DATE', desc: true }])
+})
