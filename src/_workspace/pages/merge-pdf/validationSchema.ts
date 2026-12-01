@@ -7,6 +7,7 @@ import UserProfileSettingProgramServices from '@/services/common-system/UserProf
 import type { UserProfileSettingProgramI } from '@/types/common-system/UserProfileSettingProgram'
 import { getUserData } from '@/utils/user-profile/userLoginProfile'
 import { resolveColumnOrder } from './columnOrder'
+import { generalDocumentColumnOrder, generalDocumentColumnVisibility, generalDocumentLayout } from '../general-documents/listLayout'
 
 export const mergePdfStatusOptions = [
   { value: 'DRAFT' as const, label: 'Draft' },
@@ -60,7 +61,7 @@ export const mergePdfListSchema = z.object({
 
 export type MergePdfListValues = z.infer<typeof mergePdfListSchema>
 
-const defaultListValues = (): MergePdfListValues => ({
+const defaultListValues = (isGeneral = false): MergePdfListValues => ({
   searchFilters: {
     documentName: '',
     hawb: '',
@@ -78,11 +79,11 @@ const defaultListValues = (): MergePdfListValues => ({
     columnFilters: [],
     sorting: [{ id: 'UPDATE_DATE', desc: true }],
     density: 'compact',
-    columnVisibility: Object.fromEntries(columns.map(column => [column, true])),
+    columnVisibility: isGeneral ? generalDocumentColumnVisibility : Object.fromEntries(columns.map(column => [column, true])),
     columnPinning: { left: ['mrt-row-actions'], right: [] },
-    columnOrder: Array.from(columns),
+    columnOrder: Array.from(isGeneral ? generalDocumentColumnOrder : columns),
     columnSizing: {},
-    columnOrderVersion: 1,
+    columnOrderVersion: isGeneral ? 2 : 1,
     needsColumnOrderMigration: false,
     columnFilterFns: {
       STATUS: MRT_FilterFns.equals.name,
@@ -97,8 +98,8 @@ const defaultListValues = (): MergePdfListValues => ({
   }
 })
 
-export const fetchMergePdfListValues = async (menuId: number): Promise<MergePdfListValues> => {
-  const defaults = defaultListValues()
+export const fetchMergePdfListValues = async (menuId: number, isGeneral = false): Promise<MergePdfListValues> => {
+  const defaults = defaultListValues(isGeneral)
   if (menuId <= 0) return defaults
 
   try {
@@ -128,7 +129,8 @@ export const fetchMergePdfListValues = async (menuId: number): Promise<MergePdfL
         createDateFrom: restoreMergePdfSearchDate(saved.searchFilters?.createDateFrom),
         createDateTo: restoreMergePdfSearchDate(saved.searchFilters?.createDateTo),
         updateDateFrom: restoreMergePdfSearchDate(saved.searchFilters?.updateDateFrom),
-        updateDateTo: restoreMergePdfSearchDate(saved.searchFilters?.updateDateTo)
+        updateDateTo: restoreMergePdfSearchDate(saved.searchFilters?.updateDateTo),
+        ...(isGeneral ? { hawb: '' } : {})
       },
       searchResults: {
         ...defaults.searchResults,
@@ -146,7 +148,8 @@ export const fetchMergePdfListValues = async (menuId: number): Promise<MergePdfL
         columnFilterFns: {
           ...defaults.searchResults.columnFilterFns,
           ...saved.searchResults?.columnFilterFns
-        }
+        },
+        ...(isGeneral ? generalDocumentLayout(saved.searchResults) : {})
       }
     }
   } catch {

@@ -9,6 +9,8 @@ import { useMergePdfDashboard } from '@/_workspace/react-query/hooks/useMergePdf
 import MergePdfDashboardStatusModal from './MergePdfDashboardStatusModal'
 import { formatMergePdfSearchDate, type MergePdfListValues } from './validationSchema'
 
+import { useDocumentWorkflow } from './DocumentWorkflowContext'
+
 const WORKFLOW_STATUS = [
   { id: 'DRAFT', label: 'Draft', icon: 'tabler-edit', accent: '#ff9800' },
   { id: 'COMPLETED', label: 'Completed', icon: 'tabler-circle-check', accent: '#00a6c7' }
@@ -22,6 +24,7 @@ interface Props {
 }
 
 const MergePdfDashboard = ({ onOpen, searchFilters }: Props) => {
+  const { MENU_NAME } = useDocumentWorkflow()
   const theme = useTheme()
   const { isEnableFetching } = useDxContext()
   const [selectedStatus, setSelectedStatus] = useState<DashboardStatus | null>(null)
@@ -69,7 +72,7 @@ const MergePdfDashboard = ({ onOpen, searchFilters }: Props) => {
             </Stack>
           ) : hasError || !summary ? (
             <Alert severity='error' variant='outlined'>
-              Unable to load the Combination summary.
+              Unable to load the {MENU_NAME} summary.
             </Alert>
           ) : (
             <Stack
@@ -120,7 +123,7 @@ const MergePdfDashboard = ({ onOpen, searchFilters }: Props) => {
                     </Stack>
                     <IconButton
                       size='medium'
-                      aria-label={`View ${status.label} document numbers`}
+                      aria-label={`View ${status.label} documents`}
                       onClick={() => setSelectedStatus(status.id)}
                       sx={{
                         flexShrink: 0,

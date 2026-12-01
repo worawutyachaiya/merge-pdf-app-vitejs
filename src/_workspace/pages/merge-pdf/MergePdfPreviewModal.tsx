@@ -81,6 +81,11 @@ const MergePdfPreviewModal = ({ open, job, onClose }: Props) => {
           <Typography variant='body2' color='text.secondary'>
             Revision {publication?.PUBLICATION_VERSION ?? '-'}
           </Typography> */}
+          {!filePath && previewUrl && (
+            <Button component='a' href={previewUrl} download={publication?.OUTPUT_FILE_NAME} variant='outlined' sx={{ alignSelf: 'flex-start' }}>
+              Download
+            </Button>
+          )}
           {filePath && (
             <Box>
               <CustomTextField

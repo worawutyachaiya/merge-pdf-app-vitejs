@@ -24,11 +24,14 @@ import AppReactDatepicker from '@/libs/styles/AppReactDatepicker'
 
 import { mergePdfStatusOptions, type MergePdfListValues } from './validationSchema'
 
+import { useDocumentWorkflow } from './DocumentWorkflowContext'
+
 interface Props {
   onSearch: (filters: MergePdfListValues['searchFilters']) => void
 }
 
 const MergePdfSearchFilters = ({ onSearch }: Props) => {
+  const { isGeneral } = useDocumentWorkflow()
   const [collapse, setCollapse] = useState(false)
   const { control, getValues, handleSubmit, setValue } = useFormContext<MergePdfListValues>()
   const { setIsEnableFetching, setPagination } = useDxContext()
@@ -79,7 +82,7 @@ const MergePdfSearchFilters = ({ onSearch }: Props) => {
                 </Typography>
               </Divider>
             </Grid>
-            <Grid size={{ xs: 12, sm: 3 }}>
+            <Grid size={{ xs: 12, sm: isGeneral ? 6 : 3 }}>
               <Controller
                 name='searchFilters.documentName'
                 control={control}
@@ -94,7 +97,7 @@ const MergePdfSearchFilters = ({ onSearch }: Props) => {
                 )}
               />
             </Grid>
-            <Grid size={{ xs: 12, sm: 3 }}>
+            {!isGeneral && (            <Grid size={{ xs: 12, sm: 3 }}>
               <Controller
                 name='searchFilters.hawb'
                 control={control}
@@ -109,7 +112,7 @@ const MergePdfSearchFilters = ({ onSearch }: Props) => {
                   />
                 )}
               />
-            </Grid>
+            </Grid>)}
             <Grid size={{ xs: 12, sm: 3 }}>
               <Controller
                 name='searchFilters.status'

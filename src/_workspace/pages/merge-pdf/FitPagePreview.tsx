@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Box, Button, CircularProgress, GlobalStyles, IconButton, Stack, Tooltip, Typography } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
 import { getDocument, GlobalWorkerOptions, type PDFPageProxy } from 'pdfjs-dist'
@@ -18,8 +18,9 @@ import PageAnnotationLayer from './PageAnnotationLayer'
 import TextFormattingControls, { AnnotationColor } from './TextFormattingControls'
 import { annotationId, annotationLabels, duplicateCover, loadEStampImage, type CoverAnnotation, type PageAnnotation } from './pageAnnotations'
 import { fontVariant, isSystemFont, loadLocalSystemFonts, usesCustomFont, type SystemFontAvailability, type TextStyle } from './textFormatting'
-import MergePdfServices from '@/_workspace/services/merge-pdf/MergePdfServices'
 import './pdfEditorFonts.css'
+
+import { useDocumentWorkflow } from './DocumentWorkflowContext'
 
 GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -48,6 +49,7 @@ interface Props {
 }
 
 export default function FitPagePreview({ previewUrl, pageNumber, zoom, setZoom, visualDeskew = 0, stamp, onStampMove, onStampSizeChange, onStampStyleChange, annotations = [], coverClipboard, onAnnotationsChange, onAnnotationBusyChange }: Props) {
+  const { services: MergePdfServices, queryKey } = useDocumentWorkflow()
   const root = useRef<HTMLDivElement | null>(null)
   const imageInput = useRef<HTMLInputElement | null>(null)
   const [selectedAnnotation, setSelectedAnnotation] = useState<string | null>(null)
@@ -64,7 +66,7 @@ export default function FitPagePreview({ previewUrl, pageNumber, zoom, setZoom, 
   const stampStyle = stamp?.style ?? defaultStampStyle
   const hasSavedIndexFont = isSystemFont(stampStyle.fontFamily)
   const localFonts = useQuery({
-    queryKey: ['MERGE_PDF', 'local-system-fonts'],
+    queryKey: [queryKey, 'local-system-fonts'],
     queryFn: loadLocalSystemFonts,
     enabled: hasSavedIndexFont || annotations.some(item => item.kind === 'remark' && isSystemFont(item.fontFamily)),
     staleTime: Infinity,

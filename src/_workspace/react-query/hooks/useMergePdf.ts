@@ -1,27 +1,31 @@
+import { useDocumentWorkflow } from '@/_workspace/pages/merge-pdf/DocumentWorkflowContext'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import MergePdfServices from '@/_workspace/services/merge-pdf/MergePdfServices'
+import type MergePdfServices from '@/_workspace/services/merge-pdf/MergePdfServices'
 import type { MergePdfDetail } from '@/_workspace/types/merge-pdf/MergePdf'
 import type { ResultDataResponseI } from '@/libs/axios/types/AxiosResponseInterface'
 import type { AxiosResponse } from 'axios'
 
 export const PREFIX_QUERY_KEY = 'MERGE_PDF'
-const key = PREFIX_QUERY_KEY
-export const useMergePdfNextCode = (enabled: boolean, month: string) =>
-  useQuery({
+export const useMergePdfNextCode = (enabled: boolean, month: string) => {
+  const { services: MergePdfServices, queryKey: key } = useDocumentWorkflow()
+  return useQuery({
     queryKey: [key, 'next-code', month],
     queryFn: () => MergePdfServices.nextCode(month),
     enabled,
     staleTime: 0,
     gcTime: 0
   })
-export const useMergePdfJobs = (params: Parameters<typeof MergePdfServices.list>[0], enabled = true) =>
-  useQuery({
+}
+export const useMergePdfJobs = (params: Parameters<typeof MergePdfServices.list>[0], enabled = true) => {
+  const { services: MergePdfServices, queryKey: key } = useDocumentWorkflow()
+  return useQuery({
     queryKey: [key, 'jobs', params],
     queryFn: () => MergePdfServices.list(params),
     placeholderData: keepPreviousData,
     enabled
   })
+}
 export const useMergePdfDashboard = (
   from: string | null,
   to: string | null,
@@ -30,12 +34,14 @@ export const useMergePdfDashboard = (
   updatedTo: string | null,
   updatedBy: string,
   enabled = true
-) =>
-  useQuery({
+) => {
+  const { services: MergePdfServices, queryKey: key } = useDocumentWorkflow()
+  return useQuery({
     queryKey: [key, 'dashboard', from, to, createdBy, updatedFrom, updatedTo, updatedBy],
     queryFn: () => MergePdfServices.dashboard(from, to, createdBy, updatedFrom, updatedTo, updatedBy),
     enabled
   })
+}
 export const useMergePdfDashboardStatusJobs = (
   from: string | null,
   to: string | null,
@@ -44,26 +50,32 @@ export const useMergePdfDashboardStatusJobs = (
   updatedTo: string | null,
   updatedBy: string,
   status: 'DRAFT' | 'COMPLETED' | null
-) =>
-  useQuery({
+) => {
+  const { services: MergePdfServices, queryKey: key } = useDocumentWorkflow()
+  return useQuery({
     queryKey: [key, 'dashboard-status', from, to, createdBy, updatedFrom, updatedTo, updatedBy, status],
     queryFn: () =>
       MergePdfServices.dashboardStatusJobs(from, to, createdBy, updatedFrom, updatedTo, updatedBy, status ?? 'DRAFT'),
     enabled: Boolean(status)
   })
-export const useMergePdfDetail = (jobId: number | null) =>
-  useQuery({
+}
+export const useMergePdfDetail = (jobId: number | null) => {
+  const { services: MergePdfServices, queryKey: key } = useDocumentWorkflow()
+  return useQuery({
     queryKey: [key, 'detail', jobId],
     queryFn: () => MergePdfServices.detail(jobId ?? 0),
     enabled: jobId !== null
   })
-export const useMergePdfPreview = (documentId: number | null) =>
-  useQuery({
+}
+export const useMergePdfPreview = (documentId: number | null) => {
+  const { services: MergePdfServices, queryKey: key } = useDocumentWorkflow()
+  return useQuery({
     queryKey: [key, 'preview', documentId],
     queryFn: () => MergePdfServices.preview(documentId ?? 0),
     enabled: documentId !== null,
     staleTime: 60_000
   })
+}
 
 export const useMergePdfPagePreview = (
   jobId: number | null,
@@ -73,8 +85,9 @@ export const useMergePdfPagePreview = (
   enabled: boolean,
   preparedPdf?: Blob,
   sourcePage?: number
-) =>
-  useQuery({
+) => {
+  const { services: MergePdfServices, queryKey: key } = useDocumentWorkflow()
+  return useQuery({
     queryKey: [key, 'page-preview', jobId, pageId, rotation, deskew],
     queryFn: async ({ signal }) =>
       (
@@ -86,9 +99,11 @@ export const useMergePdfPagePreview = (
     staleTime: 300_000,
     retry: 1
   })
+}
 
-export const useMergePdfPageThumbnail = (jobId: number, pageId: number, rotation: number, enabled: boolean) =>
-  useQuery({
+export const useMergePdfPageThumbnail = (jobId: number, pageId: number, rotation: number, enabled: boolean) => {
+  const { services: MergePdfServices, queryKey: key } = useDocumentWorkflow()
+  return useQuery({
     queryKey: [key, 'page-thumbnail', jobId, pageId, rotation],
     queryFn: async ({ signal }) => (await MergePdfServices.pageThumbnail(jobId, pageId, signal, rotation)).data,
     meta: { suppressErrorToast: true },
@@ -96,17 +111,21 @@ export const useMergePdfPageThumbnail = (jobId: number, pageId: number, rotation
     staleTime: 300_000,
     retry: 1
   })
+}
 
-export const useMergePdfPublicationPreview = (jobId: number | null, publicationId: number | null) =>
-  useQuery({
+export const useMergePdfPublicationPreview = (jobId: number | null, publicationId: number | null) => {
+  const { services: MergePdfServices, queryKey: key } = useDocumentWorkflow()
+  return useQuery({
     queryKey: [key, 'publication-preview', jobId, publicationId],
     queryFn: async ({ signal }) => (await MergePdfServices.download(jobId ?? 0, publicationId ?? 0, signal)).data,
     enabled: jobId !== null && publicationId !== null,
     staleTime: 300_000,
     retry: 1
   })
+}
 
 export const useMergePdfActions = () => {
+  const { services: MergePdfServices, queryKey: key } = useDocumentWorkflow()
   const queryClient = useQueryClient()
   const accept = (response: AxiosResponse<ResultDataResponseI<MergePdfDetail>>) => {
     if (!response.data.Status || !response.data.ResultOnDb[0]) {

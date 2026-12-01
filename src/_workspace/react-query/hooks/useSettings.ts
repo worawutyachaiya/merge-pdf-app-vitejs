@@ -4,9 +4,10 @@ import type { DocumentOrderItem } from '@/_workspace/types/settings/Settings'
 
 const documentOrderKey = ['SETTINGS', 'document-order'] as const
 
-export const useDocumentOrder = () =>
+export const useDocumentOrder = (enabled = true) =>
   useQuery({
     queryKey: documentOrderKey,
+    enabled,
     queryFn: SettingsServices.documentOrder,
     staleTime: 0,
     retry: false,

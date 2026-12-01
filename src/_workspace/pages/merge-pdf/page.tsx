@@ -45,7 +45,6 @@ import {
   useMergePdfPagePreview
 } from '@/_workspace/react-query/hooks/useMergePdf'
 import { useDocumentOrder } from '@/_workspace/react-query/hooks/useSettings'
-import MergePdfServices from '@/_workspace/services/merge-pdf/MergePdfServices'
 import SettingsServices from '@/_workspace/services/settings/SettingsServices'
 import {
   type MergePdfDetail,
@@ -65,10 +64,12 @@ import type { CoverAnnotation } from './pageAnnotations'
 import { DEFAULT_STAMP_FONT_SIZE, jobStampCoordinates } from './stampPlacement'
 import MergePdfList from './MergePdfList'
 import MergePdfPageThumbnail from './MergePdfPageThumbnail'
-import { breadcrumbNavigation, MENU_NAME } from './env'
 import { categoryRanks, insertPagesByCategory, movePagesToPosition, sortPagesByCategory } from './pageOrder'
 import { useObjectUrl } from './useObjectUrl'
 import { updateDraftPages, reorderDraftPages, base64Pdf } from './editorDraft'
+
+import { useDocumentWorkflow } from './DocumentWorkflowContext'
+import GeneralDocumentImport from '../general-documents/GeneralDocumentImport'
 
 const firstDetail = (response: {
   data: { Status: boolean; Message: string; ResultOnDb: MergePdfDetail[] }
@@ -104,6 +105,8 @@ const EntryStatusCheckbox = ({ source, disabled, onToggle, confirmLabel = 'Confi
   onToggle: () => void
   confirmLabel?: string
 }) => {
+  const { isGeneral } = useDocumentWorkflow()
+  if (isGeneral) return null
   const checked = source?.ENTRY_STATUS_CODE === '04'
   return (
     <FormControlLabel
@@ -127,9 +130,10 @@ const isExcelFile = (file: File) => /\.xlsx?$/i.test(file.name)
 const autoDetectExcelType = { value: 0, label: 'Auto-detect per page' }
 
 const MergePdfPage = () => {
+  const { services: MergePdfServices, isGeneral, MENU_NAME, breadcrumbNavigation } = useDocumentWorkflow()
   const [selectedJobId, setSelectedJobId] = useState<number | null>(null)
-  const categoryQuery = useDocumentOrder()
-  const categories = categoryQuery.data?.data.Status ? categoryQuery.data.data.ResultOnDb : undefined
+  const categoryQuery = useDocumentOrder(!isGeneral)
+  const categories = isGeneral ? [] : categoryQuery.data?.data.Status ? categoryQuery.data.data.ResultOnDb : undefined
   const enabledCategories = categories?.filter(category => category.IS_ENABLED === 1) ?? []
   const categoryNames = new Map(categories?.map(category => [category.CATEGORY_ID, category.CATEGORY_NAME]))
   const categoryPositions = categoryRanks(categories ?? [])
@@ -229,11 +233,11 @@ const MergePdfPage = () => {
       jobId: current.job.JOB_ID,
       rowVersion: current.job.ROW_VERSION,
       changes: {
-        stampCoordinates: jobStampCoordinates(current.job),
-        pages: current.pages.map(page => ({ ...page, DESCRIPTION: page.CATEGORY_ID === 10 ? page.DESCRIPTION : null })),
+        ...(isGeneral ? { title: current.job.JOB_TITLE.trim() } : { stampCoordinates: jobStampCoordinates(current.job) }),
+        pages: current.pages.map(page => ({ ...page, DESCRIPTION: isGeneral || page.CATEGORY_ID === 10 ? page.DESCRIPTION : null })),
         documents: current.documents.map(doc => ({
           ...doc,
-          DESCRIPTION:
+          DESCRIPTION: isGeneral ? doc.DESCRIPTION :
             doc.CATEGORY_ID === 10 &&
             current.pages.some(page => page.DOCUMENT_ID === doc.DOCUMENT_ID && page.CATEGORY_ID === 10)
               ? doc.DESCRIPTION ||
@@ -355,22 +359,27 @@ const MergePdfPage = () => {
   const canComplete =
     !!detail?.pages.length &&
     !!categories &&
-    enabledCategories.every(category => !category.REQUIRED_FOR_COMPLETE || detail.pages.some(page => page.CATEGORY_ID === category.CATEGORY_ID)) &&
-    detail.documents
-      .filter(document => importEntryDocumentIds.has(document.DOCUMENT_ID))
-      .every(document => document.ENTRY_STATUS_CODE === '04')
+    (!isGeneral || !!detail.job.JOB_TITLE.trim()) &&
+    (isGeneral || (
+      enabledCategories.every(category =>
+        !category.REQUIRED_FOR_COMPLETE || detail.pages.some(page => page.CATEGORY_ID === category.CATEGORY_ID)
+      ) && detail.documents
+        .filter(document => importEntryDocumentIds.has(document.DOCUMENT_ID))
+        .every(document => document.ENTRY_STATUS_CODE === '04')
+    ))
   const hasCompleted =
     !!detail &&
     (detail.job.STATUS === 'COMPLETED' ||
       !!detail.job.LAST_COMPLETED_AT ||
       detail.publications.some(publication => publication.STATUS === 'PUBLISHED'))
+  const saveLabel = hasCompleted ? 'Save Changes' : 'Save & Complete'
   const currentPublication = detail?.publications.find(publication => publication.STATUS === 'PUBLISHED')
   const activeCheckedIds = checkedPageIds.filter(id => detail?.pages.some(page => page.PAGE_ID === id))
   const maxBulkPosition = (detail?.pages.length ?? 0) - activeCheckedIds.length + 1
   const categoryOptions = enabledCategories.map(category => ({ value: category.CATEGORY_ID, label: category.CATEGORY_NAME }))
   const categoryOption = (id: number) => ({ value: id, label: categoryNames.get(id) ?? `Document type ${id}` })
   const presetNames = standardImportTypes.map(id => categoryOptions.find(option => option.value === id)?.label)
-  const sourceDocuments = detail?.documents.slice().sort((a, b) =>
+  const sourceDocuments = detail?.documents.slice().sort((a, b) => isGeneral ? a.UPLOAD_ORDER - b.UPLOAD_ORDER :
     (categoryPositions.get(a.CATEGORY_ID) ?? Number.MAX_SAFE_INTEGER) -
     (categoryPositions.get(b.CATEGORY_ID) ?? Number.MAX_SAFE_INTEGER) || a.UPLOAD_ORDER - b.UPLOAD_ORDER
   ) ?? []
@@ -428,7 +437,7 @@ const MergePdfPage = () => {
   const createDraft = (month: string) => {
     if (busy) return
     void run(async () => {
-      const created = firstDetail(await actions.create.mutateAsync({ title: '', reference: null, month }))
+      const created = firstDetail(await actions.create.mutateAsync({ title: '', reference: null, ...(isGeneral ? {} : { month }) }))
       startEditor(created.job.JOB_ID, 'Add')
     }, 'Draft created')
   }
@@ -448,7 +457,7 @@ const MergePdfPage = () => {
   const importFiles = () =>
     run(async () => {
       if (!detail || !categories || !files.length || files.some(file => file.isDetecting)) return
-      const ranks = await loadCategoryRanks()
+      const ranks = isGeneral ? new Map<number, number>() : await loadCategoryRanks()
       const preparedFiles: {
         upload: ImportFile
         prepared: Awaited<ReturnType<typeof MergePdfServices.prepareFile>>['data']['ResultOnDb'][number]
@@ -457,7 +466,8 @@ const MergePdfPage = () => {
       // Validate the whole batch before inserting any pages into the working document.
       for (const upload of files) {
         const response = await MergePdfServices.prepareFile(
-          upload.file, importMode === 'combined', upload.categoryId, isExcelFile(upload.file) && !upload.typeSelected
+          upload.file, !isGeneral && importMode === 'combined', isGeneral ? 10 : upload.categoryId,
+          !isGeneral && isExcelFile(upload.file) && !upload.typeSelected
         )
         const prepared = response.data.ResultOnDb[0]
         if (!response.data.Status || !prepared) throw new Error(response.data.Message)
@@ -472,7 +482,7 @@ const MergePdfPage = () => {
           const { file } = upload
           const documentId = temporaryId.current--
           const detectedTypes = new Set(prepared.classifications?.map(page => page.categoryId))
-          const documentCategory = importMode === 'combined' || detectedTypes.size > 1 ? 10
+          const documentCategory = isGeneral || importMode === 'combined' || detectedTypes.size > 1 ? 10
             : (detectedTypes.values().next().value ?? upload.categoryId)
           const pages = Array.from({ length: prepared.pageCount }, (_, index) => ({
             PAGE_ID: temporaryId.current--,
@@ -491,7 +501,7 @@ const MergePdfPage = () => {
             [documentId]: { file, pdf: base64Pdf(prepared.pdf), thumbnails: prepared.thumbnails }
           }))
           await changeDraft(current => {
-            const ordered = insertPagesByCategory(current.pages, pages, ranks)
+            const ordered = isGeneral ? [...current.pages, ...pages] : insertPagesByCategory(current.pages, pages, ranks)
             return {
               ...current,
               pages: ordered.map((page, index) => ({ ...page, SORT_ORDER: index + 1 })),
@@ -501,7 +511,7 @@ const MergePdfPage = () => {
                   DOCUMENT_ID: documentId,
                   JOB_ID: current.job.JOB_ID,
                   CATEGORY_ID: documentCategory,
-                  CATEGORY_NAME: categoryOption(documentCategory).label,
+                  CATEGORY_NAME: isGeneral ? 'Source file' : categoryOption(documentCategory).label,
                   ORIGINAL_FILE_NAME: file.name,
                   SOURCE_TYPE: prepared.sourceType,
                   PDF_PAGE_COUNT: prepared.pageCount,
@@ -776,6 +786,7 @@ const MergePdfPage = () => {
             'image/tiff': ['.tif', '.tiff']
           },
     disabled: busy || !categories,
+    maxSize: isGeneral ? 20 * 1024 * 1024 : undefined,
     multiple: true,
     onDrop: (acceptedFiles, fileRejections) => {
       if (acceptedFiles.length) {
@@ -783,12 +794,12 @@ const MergePdfPage = () => {
           id: nextImportFileId.current++,
           file,
           categoryId: 10,
-          isDetecting: importMode === 'manual',
+          isDetecting: !isGeneral && importMode === 'manual',
           typeSelected: false,
           description: ''
         }))
         setFiles(current => [...current, ...uploads])
-        if (importMode === 'manual') void detectImportTypes(uploads)
+        if (!isGeneral && importMode === 'manual') void detectImportTypes(uploads)
       }
       if (fileRejections.length) {
         const names = fileRejections
@@ -834,13 +845,13 @@ const MergePdfPage = () => {
             </Button>
             <Typography variant='h5'>
               {/* {editorMode} Merge PDF{detail ? ` · ${detail.job.JOB_TITLE}` : ''} */}
-              {editorMode} Merge PDF{detail ? '' : ''}
+              {editorMode} {isGeneral ? MENU_NAME : 'Merge PDF'}
             </Typography>
           </Box>
           <Stack spacing={6}>
             <Card>
               <CardHeader
-                title={detail?.job.JOB_TITLE ?? 'Loading...'}
+                title={isGeneral ? 'Document information' : detail?.job.JOB_TITLE ?? 'Loading...'}
                 titleTypographyProps={{ variant: 'h5' }}
                 action={
                   detail && (
@@ -856,11 +867,17 @@ const MergePdfPage = () => {
                 <Grid container spacing={4} alignItems='flex-start'>
                   <Grid size={{ xs: 12, md: 7 }}>
                     <CustomTextField
-                      label='Document name (Auto)'
-                      disabled
+                      label={isGeneral ? 'Document Name' : 'Document name (Auto)'}
+                      required={isGeneral}
+                      placeholder='Enter ...'
+                      disabled={!isGeneral || busy || !detail}
+                      onChange={event => {
+                        const title = event.target.value
+                        void changeDraft(current => ({ ...current, job: { ...current.job, JOB_TITLE: title } }))
+                      }}
                       fullWidth
-                      slotProps={{ input: { sx: { height: 44 } } }}
-                      value={detail ? (/^I\d{2}-\d{4,}$/.test(detail.job.JOB_CODE) ? detail.job.JOB_CODE : detail.job.JOB_TITLE) : ''}
+                      slotProps={{ input: { sx: { height: 44 } }, htmlInput: { maxLength: 255 } }}
+                      value={detail ? (!isGeneral && /^I\d{2}-\d{4,}$/.test(detail.job.JOB_CODE) ? detail.job.JOB_CODE : detail.job.JOB_TITLE) : ''}
                     />
                   </Grid>
                   {currentPublication && (
@@ -882,6 +899,17 @@ const MergePdfPage = () => {
             </Card>
             {detail && (
               <>
+                {isGeneral ? (
+                  <GeneralDocumentImport
+                    files={files}
+                    busy={busy}
+                    dropzone={{ getRootProps, getInputProps, isDragActive }}
+                    onRemove={id => setFiles(current => current.filter(file => file.id !== id))}
+                    onNoteChange={(id, description) => setFiles(current => current.map(file => file.id === id ? { ...file, description } : file))}
+                    onClear={() => setFiles([])}
+                    onAdd={() => void importFiles()}
+                  />
+                ) : (
                 <Card>
                   <CardHeader
                     title='Import documents'
@@ -1140,12 +1168,14 @@ const MergePdfPage = () => {
                     </Stack>
                   </CardContent>
                 </Card>
+                )}
                 <Card sx={{ overflow: 'visible' }}>
                   <CardHeader
                     title={`Pages (${detail.pages.length})`}
                     subheader='Drag to any page; move near the edge to scroll. Select pages to move a group to a position.'
                     titleTypographyProps={{ variant: 'h5' }}
                     action={
+                      !isGeneral && (
                       <Button
                         variant='outlined'
                         color='primary'
@@ -1155,6 +1185,7 @@ const MergePdfPage = () => {
                       >
                         Sort by document type
                       </Button>
+                      )
                     }
                   />
                   <CardContent>
@@ -1239,7 +1270,7 @@ const MergePdfPage = () => {
                             gridTemplateColumns: {
                               xs: '1fr',
                               md: '1fr 1fr',
-                              xl: 'minmax(240px, 1fr) minmax(320px, 1.3fr) auto'
+                              xl: isGeneral ? 'minmax(240px, 1fr) auto' : 'minmax(240px, 1fr) minmax(320px, 1.3fr) auto'
                             },
                             gap: 4,
                             alignItems: 'end'
@@ -1273,6 +1304,7 @@ const MergePdfPage = () => {
                               </span>
                             </Tooltip>
                           </Stack>
+                          {!isGeneral && (
                           <Stack direction='row' spacing={2} alignItems='flex-end'>
                             <Box sx={{ flex: 1, minWidth: 180 }}>
                               <SelectCustom
@@ -1299,6 +1331,7 @@ const MergePdfPage = () => {
                               Apply
                             </Button>
                           </Stack>
+                          )}
                           <Stack
                             direction='row'
                             spacing={2}
@@ -1414,7 +1447,11 @@ const MergePdfPage = () => {
                         )}
                       </DragOverlay>
                     </DndContext>
-                    {detail.pages.length === 0 && <Typography>No pages yet</Typography>}
+                    {detail.pages.length === 0 && (
+                      <Typography color='text.secondary' sx={{ py: 6, textAlign: 'center' }}>
+                        {isGeneral ? 'No pages yet. Add files above to start editing your PDF.' : 'No pages yet'}
+                      </Typography>
+                    )}
                   </CardContent>
                 </Card>
                 <Card>
@@ -1427,9 +1464,9 @@ const MergePdfPage = () => {
                           sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}
                         >
                           <Typography sx={{ flex: 1, minWidth: 200, overflowWrap: 'anywhere' }}>
-                            {excelSourceTypes.has(document.DOCUMENT_ID)
+                            {!isGeneral && <>{excelSourceTypes.has(document.DOCUMENT_ID)
                               ? Array.from(excelSourceTypes.get(document.DOCUMENT_ID)!).join(' / ')
-                              : categoryNames.get(document.CATEGORY_ID) ?? document.CATEGORY_NAME}:{' '}
+                              : categoryNames.get(document.CATEGORY_ID) ?? document.CATEGORY_NAME}:{' '}</>}
                             <Button
                               disabled={busy}
                               onClick={() => void downloadSource(document.DOCUMENT_ID, document.ORIGINAL_FILE_NAME)}
@@ -1450,12 +1487,12 @@ const MergePdfPage = () => {
                               {document.ORIGINAL_FILE_NAME}
                             </Button>{' '}
                             ({document.PDF_PAGE_COUNT} page(s))
-                            {document.ENTRY_STATUS_CODE === '04'
+                            {!isGeneral && document.ENTRY_STATUS_CODE === '04'
                               ? document.ENTRY_STATUS_SOURCE === 'DOCUMENT'
                                 ? ' · Status 04 confirmed automatically'
                                 : ' · Status 04 confirmed'
                               : ''}
-                            {document.CATEGORY_ID === 10 && document.DESCRIPTION && (
+                            {(isGeneral || document.CATEGORY_ID === 10) && document.DESCRIPTION && (
                               <Typography
                                 component='span'
                                 variant='caption'
@@ -1512,7 +1549,9 @@ const MergePdfPage = () => {
               <>
                 <Typography variant='body2' sx={{ mr: 'auto' }}>
                   {detail.pages.length} pages ·{' '}
-                  {hasCompleted ? 'Save Changes updates the shared PDF' : 'Changes are saved when you choose Save'}
+                  {hasCompleted
+                    ? isGeneral ? 'Save Changes updates the saved PDF' : 'Save Changes updates the shared PDF'
+                    : 'Changes are saved when you choose Save'}
                 </Typography>
                 {!hasCompleted && (
                   <Button variant='contained' disabled={busy} onClick={saveDraft}>
@@ -1525,7 +1564,7 @@ const MergePdfPage = () => {
                   disabled={busy || !canComplete}
                   onClick={() => setConfirmAction({ kind: 'complete' })}
                 >
-                  {hasCompleted ? 'Save Changes' : 'Save & Complete'}
+                  {saveLabel}
                 </Button>
               </>
             )}
@@ -1621,7 +1660,7 @@ const MergePdfPage = () => {
                       ) }))
                     }}
                     visualDeskew={validDeskew ? deskewAngle - savedDeskew : 0}
-                    stamp={selectedPageIndex === 0 ? {
+                    stamp={!isGeneral && selectedPageIndex === 0 ? {
                       name: detail.job.JOB_CODE,
                       coordinates: jobStampCoordinates(detail.job),
                       fontSize: detail.job.STAMP_FONT_SIZE ?? DEFAULT_STAMP_FONT_SIZE,
@@ -1682,7 +1721,7 @@ const MergePdfPage = () => {
                   <Typography variant='body2' color='text.secondary'>
                     Source page {selectedPage.SOURCE_PAGE_NUMBER} · Rotation {selectedPage.ROTATION_DEGREES}°
                   </Typography>
-                  {selectedPage.CATEGORY_ID === 10 && (
+                  {(isGeneral || selectedPage.CATEGORY_ID === 10) && (
                     <CustomTextField
                       label='Page description (optional)'
                       fullWidth
@@ -1767,6 +1806,7 @@ const MergePdfPage = () => {
                       Remove this page
                     </Button>
                   </Stack>
+                  {!isGeneral && (
                   <SelectCustom
                     inputId='merge-pdf-page-type'
                     name='merge-pdf-page-type'
@@ -1785,6 +1825,7 @@ const MergePdfPage = () => {
                       if (option) void changePageCategory(selectedPage.PAGE_ID, option.value)
                     }}
                   />
+                  )}
                   <Stack direction='row' spacing={1} alignItems='center' aria-label='Page navigation'>
                     <Tooltip title='First page'>
                       <span><IconButton color='primary' aria-label='First page' disabled={busy || selectedPageIndex <= 0}
@@ -1833,9 +1874,9 @@ const MergePdfPage = () => {
         isLoading={busy}
         isDelete={confirmAction?.kind !== 'complete'}
         confirmDisabled={confirmAction?.kind === 'complete' && !canComplete}
-        title={confirmAction?.kind === 'complete' ? (hasCompleted ? 'Save Changes' : 'Save & Complete') : 'Remove document'}
+        title={confirmAction?.kind === 'complete' ? saveLabel : 'Remove document'}
         confirmLabel={
-          confirmAction?.kind === 'complete' ? (hasCompleted ? 'Save Changes' : 'Save & Complete') : 'Remove'
+          confirmAction?.kind === 'complete' ? saveLabel : 'Remove'
         }
       />
     </Grid>

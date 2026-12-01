@@ -13,7 +13,6 @@ import type { AxiosRequestConfig, AxiosResponse } from 'axios'
 import { getUserData } from '@/utils/user-profile/userLoginProfile'
 import type { SystemFontInfo } from '@/_workspace/pages/merge-pdf/textFormatting'
 
-const root = MergePdfAPI.API_ROOT_URL
 
 const auditRequest = <T>(options: AxiosRequestConfig): Promise<AxiosResponse<T>> => {
   const user = getUserData()
@@ -29,7 +28,7 @@ const auditRequest = <T>(options: AxiosRequestConfig): Promise<AxiosResponse<T>>
   return axiosRequest<T>({ ...options, data: { ...options.data, CREATE_BY: employeeCode, UPDATE_BY: employeeCode } })
 }
 
-export default class MergePdfServices {
+export const createMergePdfServices = (root: string) => class MergePdfServices {
   static async systemIndexFonts() {
     const response = await axiosRequest<ResultDataResponseI<SystemFontInfo>>({
       url: `${root}/editor/system-fonts`,
@@ -392,3 +391,5 @@ export default class MergePdfServices {
     })
   }
 }
+
+export default createMergePdfServices(MergePdfAPI.API_ROOT_URL)

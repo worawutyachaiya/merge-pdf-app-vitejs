@@ -8,6 +8,7 @@ import type { MergePdfDocument, MergePdfPage } from '@/_workspace/types/merge-pd
 import SelectCustom from '@/components/react-select/SelectCustom'
 
 import MergePdfPageThumbnail from './MergePdfPageThumbnail'
+import { useDocumentWorkflow } from './DocumentWorkflowContext'
 
 interface Props {
   jobId: number
@@ -44,6 +45,7 @@ const SortablePage = ({
   onPaintStart,
   localImage
 }: Props) => {
+  const { isGeneral } = useDocumentWorkflow()
   const [visible, setVisible] = useState(false)
   const cardRef = useRef<HTMLDivElement | null>(null)
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
@@ -187,13 +189,13 @@ const SortablePage = ({
         >
           {document?.ORIGINAL_FILE_NAME ?? ''} · page {page.SOURCE_PAGE_NUMBER}
         </Typography>
-        {page.CATEGORY_ID === 10 && page.DESCRIPTION && (
+        {(isGeneral || page.CATEGORY_ID === 10) && page.DESCRIPTION && (
           <Typography variant='caption' display='block' noWrap title={page.DESCRIPTION}>
             {page.DESCRIPTION}
           </Typography>
         )}
       </Box>
-      <Box className='merge-pdf-card-document-type' sx={{ px: 1, pb: 1 }}>
+      {!isGeneral && <Box className='merge-pdf-card-document-type' sx={{ px: 1, pb: 1 }}>
         <SelectCustom
           aria-label={`Document type for page ${page.SORT_ORDER}`}
           inputId={`merge-pdf-card-type-${page.PAGE_ID}`}
@@ -206,7 +208,7 @@ const SortablePage = ({
             if (option) onCategoryChange(option.value)
           }}
         />
-      </Box>
+      </Box>}
     </Box>
   )
 }

@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import AddIcon from '@mui/icons-material/Add'
 import {
@@ -33,15 +33,17 @@ import Transition from '@/components/TransitionDialog'
 import CategoryPdfPreviewModal from './CategoryPdfPreviewModal'
 import MergePdfRestoreModal from './MergePdfRestoreModal'
 
-import { MENU_ID } from './env'
 import MergePdfDeleteModal from './MergePdfDeleteModal'
 import MergePdfViewModal from './MergePdfViewModal'
 import MergePdfPreviewModal from './MergePdfPreviewModal'
+import { generalDocumentColumnOrder } from '../general-documents/listLayout'
 import { mergePdfDefaultColumnOrder, type MergePdfListValues } from './validationSchema'
 import { documentStatusColumns } from './documentStatus'
 import { withDocumentColumns } from './columnOrder'
 import DocumentStatusIndicator from './DocumentStatusIndicator'
 import { formatMergePdfSearchDate } from './validationSchema'
+
+import { useDocumentWorkflow } from './DocumentWorkflowContext'
 
 interface Props {
   onOpen: (jobId: number) => void
@@ -51,6 +53,7 @@ interface Props {
 }
 
 const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: Props) => {
+  const { MENU_ID, isGeneral } = useDocumentWorkflow()
   const { isEnableFetching, setIsEnableFetching, pagination, setPagination } = useDxContext()
   const { control, getValues, setValue } = useFormContext<MergePdfListValues>()
   const checkPermission = useCheckPermission()
@@ -58,8 +61,11 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
   const { updateHawb } = useMergePdfActions()
   const [hawbEdit, setHawbEdit] = useState<{ job: MergePdfJob; value: string } | null>(null)
   const [hawbError, setHawbError] = useState('')
-  const { data: settings } = useDocumentOrder()
-  const categoryColumns = useMemo(() => documentStatusColumns(settings?.data.Status ? settings.data.ResultOnDb : []), [settings])
+  const { data: settings } = useDocumentOrder(!isGeneral)
+  const categoryColumns = useMemo(
+    () => isGeneral ? [] : documentStatusColumns(settings?.data.Status ? settings.data.ResultOnDb : []),
+    [settings, isGeneral]
+  )
   const [documentMonth, setDocumentMonth] = useState(() =>
     new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit' }).format(new Date())
   )
@@ -101,7 +107,7 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
   const jobs = useMergePdfJobs(
     {
       search: filters.documentName,
-      hawb: filters.hawb.trim(),
+      hawb: isGeneral ? '' : filters.hawb.trim(),
       includingCancelled: filters.includingCancelled,
       status: filters.status?.value ?? 'ALL',
       page: pagination.pageIndex + 1,
@@ -156,7 +162,7 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
   }, [columnFilters, sorting, density, columnVisibility, columnPinning, columnOrder, columnFilterFns, setValue])
 
   const columns = useMemo<MRT_ColumnDef<MergePdfJob>[]>(
-    () => [
+    () => ([
       {
         accessorKey: 'STATUS',
         header: 'STATUS',
@@ -211,7 +217,7 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
         columnFilterModeOptions: ['contains'],
         filterFn: 'contains',
         Cell: ({ row }) =>
-          /^I\d{2}-\d{4,}$/.test(row.original.JOB_CODE) ? row.original.JOB_CODE : row.original.JOB_TITLE
+          !isGeneral && /^I\d{2}-\d{4,}$/.test(row.original.JOB_CODE) ? row.original.JOB_CODE : row.original.JOB_TITLE
       },
       {
         accessorKey: 'HAWB',
@@ -321,8 +327,8 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
         columnFilterModeOptions: ['contains'],
         filterFn: 'contains'
       }
-    ],
-    [canEditHawb, categoryColumns]
+    ] as MRT_ColumnDef<MergePdfJob>[]).filter(column => !isGeneral || column.accessorKey !== 'HAWB'),
+    [canEditHawb, categoryColumns, isGeneral]
   )
 
   return (
@@ -334,14 +340,14 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
           sx={{ flexWrap: 'wrap', gap: 2, '& .MuiCardHeader-action': { m: 0, alignSelf: 'center' } }}
           action={
             <Stack direction='row' spacing={2} alignItems='flex-end'>
-              <CustomTextField
+              {!isGeneral && <CustomTextField
                 type='month'
                 label='Document month'
                 value={documentMonth}
                 disabled={creatingDraft}
                 onChange={event => setDocumentMonth(event.target.value)}
                 slotProps={{ inputLabel: { shrink: true } }}
-              />
+              />}
               <Button
                 variant='contained'
                 startIcon={<AddIcon />}
@@ -349,7 +355,7 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
                 className='rounded-3xl'
                 sx={{ whiteSpace: 'nowrap' }}
                 loading={creatingDraft}
-                disabled={!/^\d{4}-(0[1-9]|1[0-2])$/.test(documentMonth)}
+                disabled={!isGeneral && !/^\d{4}-(0[1-9]|1[0-2])$/.test(documentMonth)}
                 onClick={() => {
                   if (checkPermission(Number(import.meta.env.VITE_APPLICATION_ID), MENU_ID, 'IS_CREATE'))
                     onAdd(documentMonth)
@@ -390,7 +396,7 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
               muiTableBodyCellProps: { align: 'center' }
             }
           }}
-          initialState={{ showColumnFilters: columnFilters.length > 0, columnOrder: [...mergePdfDefaultColumnOrder] }}
+          initialState={{ showColumnFilters: columnFilters.length > 0, columnOrder: [...(isGeneral ? generalDocumentColumnOrder : mergePdfDefaultColumnOrder)] }}
           state={{
             columnFilters,
             pagination,
@@ -402,7 +408,9 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
             columnVisibility,
             columnSizing,
             columnPinning,
-            columnOrder: withDocumentColumns(columnOrder, categoryColumns.map(category => category.id)),
+            columnOrder: isGeneral
+              ? columnOrder.filter(id => generalDocumentColumnOrder.includes(id as typeof generalDocumentColumnOrder[number]))
+              : withDocumentColumns(columnOrder, categoryColumns.map(category => category.id)),
             columnFilterFns
           }}
           renderRowActions={({ row }) => (

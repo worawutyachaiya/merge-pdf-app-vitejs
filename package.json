@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "scripts": {
+    "test:general-documents": "tsx --test tests/general-document-layout.test.ts",
     "dev": "vite --mode development",
     "build:prod": "vite build --mode production",
     "build:sit": "vite build --mode sit",

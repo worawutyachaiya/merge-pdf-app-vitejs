@@ -18,6 +18,8 @@ import dayjs from 'dayjs'
 import { useMergePdfDashboardStatusJobs } from '@/_workspace/react-query/hooks/useMergePdf'
 import DialogCloseButton from '@/components/dialogs/DialogCloseButton'
 
+import { useDocumentWorkflow } from './DocumentWorkflowContext'
+
 type DashboardStatus = 'DRAFT' | 'COMPLETED'
 
 const Transition = forwardRef(function Transition(props: SlideProps & { children?: ReactElement }, ref: Ref<unknown>) {
@@ -49,6 +51,7 @@ const MergePdfDashboardStatusModal = ({
   onOpen,
   onClose
 }: Props) => {
+  const { MENU_NAME, isGeneral } = useDocumentWorkflow()
   const { data, isLoading, isError } = useMergePdfDashboardStatusJobs(
     from,
     to,
@@ -86,7 +89,7 @@ const MergePdfDashboardStatusModal = ({
     >
       <DialogTitle>
         <Typography variant='h5' component='span' color='primary'>
-          Combination Document Numbers |
+          {isGeneral ? MENU_NAME : `${MENU_NAME} Document Numbers`} |
         </Typography>
         <Typography variant='h5' component='span'>
           {' '}
@@ -107,11 +110,11 @@ const MergePdfDashboardStatusModal = ({
           </Alert>
         ) : isLoading ? (
           <Typography variant='body2' color='text.secondary' align='center' sx={{ py: 2 }}>
-            Loading document numbers...
+            {isGeneral ? 'Loading documents...' : 'Loading document numbers...'}
           </Typography>
         ) : hasError ? (
           <Alert severity='error' variant='outlined'>
-            Unable to load document numbers.
+            {isGeneral ? 'Unable to load documents.' : 'Unable to load document numbers.'}
           </Alert>
         ) : jobs.length > 0 ? (
           <Stack divider={<Divider flexItem />} spacing={0} sx={{ maxHeight: 360, overflowY: 'auto' }}>

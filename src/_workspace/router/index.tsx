@@ -3,12 +3,14 @@ import { lazy } from 'react'
 import { Navigate, Route } from 'react-router'
 
 const MergePdfPage = lazy(() => import('@/_workspace/pages/merge-pdf/page'))
+const GeneralDocumentsPage = lazy(() => import('@/_workspace/pages/general-documents/page'))
 const SettingsPage = lazy(() => import('@/_workspace/pages/settings/page'))
 
 export default (
   <>
     <Route path='/' element={<Navigate to='/merge-pdf' replace />} />
-    <Route path='/merge-pdf' element={<MergePdfPage />} />
+    <Route path='/merge-pdf' element={<MergePdfPage key='combination' />} />
+    <Route path='/general-documents' element={<GeneralDocumentsPage />} />
     <Route path='/settings' element={<SettingsPage />} />
     <Route path='/email-settings' element={<Navigate to='/settings' replace />} />
     <Route path='/merge-pdf/email-settings' element={<Navigate to='/settings' replace />} />

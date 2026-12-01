@@ -5,6 +5,8 @@ import type { MergePdfJob } from '@/_workspace/types/merge-pdf/MergePdf'
 import ConfirmModal from '@/components/ConfirmModal'
 import { ToastMessageError, ToastMessageSuccess } from '@/components/ToastMessage'
 
+import { useDocumentWorkflow } from './DocumentWorkflowContext'
+
 interface Props {
   job: MergePdfJob
   onClose: () => void
@@ -12,11 +14,12 @@ interface Props {
 }
 
 const MergePdfDeleteModal = ({ job, onClose, onDeleted }: Props) => {
+  const { isGeneral } = useDocumentWorkflow()
   const actions = useMergePdfActions()
   const remove = async () => {
     try {
       await actions.deleteJob.mutateAsync({ jobId: job.JOB_ID, rowVersion: job.ROW_VERSION })
-      ToastMessageSuccess({ title: 'Delete Document', message: 'Document and shared PDF deleted' })
+      ToastMessageSuccess({ title: 'Delete Document', message: isGeneral ? 'Document deleted' : 'Document and shared PDF deleted' })
       onDeleted()
       onClose()
     } catch (error: unknown) {
@@ -39,7 +42,7 @@ const MergePdfDeleteModal = ({ job, onClose, onDeleted }: Props) => {
       isDelete
       isLoading={actions.deleteJob.isPending}
       title='Delete document'
-      description={`Delete "${job.OUTPUT_FILE_NAME ?? job.JOB_TITLE}" and its PDF from the shared folder? You can find it using Including Cancelled and restore it later.`}
+      description={isGeneral ? `Delete "${job.JOB_TITLE}"? You can find it using Including Cancelled and restore it later.` : `Delete "${job.OUTPUT_FILE_NAME ?? job.JOB_TITLE}" and its PDF from the shared folder? You can find it using Including Cancelled and restore it later.`}
       confirmLabel='Delete'
     />
   )

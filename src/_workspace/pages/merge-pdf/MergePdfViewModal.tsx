@@ -21,6 +21,8 @@ import DocumentStatusIndicator from './DocumentStatusIndicator'
 import { documentStatusColumns } from './documentStatus'
 import { useDocumentOrder } from '@/_workspace/react-query/hooks/useSettings'
 
+import { useDocumentWorkflow } from './DocumentWorkflowContext'
+
 interface Props {
   open: boolean
   job: MergePdfJob | null
@@ -28,8 +30,9 @@ interface Props {
 }
 
 const MergePdfViewModal = ({ open, job, onClose }: Props) => {
+  const { isGeneral, MENU_NAME } = useDocumentWorkflow()
   const detailQuery = useMergePdfDetail(open ? (job?.JOB_ID ?? null) : null)
-  const settings = useDocumentOrder()
+  const settings = useDocumentOrder(!isGeneral)
   const categories = documentStatusColumns(settings.data?.data.Status ? settings.data.data.ResultOnDb : [])
   const currentJob = detailQuery.data?.data.ResultOnDb[0]?.job ?? job
   return (
@@ -47,7 +50,7 @@ const MergePdfViewModal = ({ open, job, onClose }: Props) => {
     >
       <DialogTitle>
         <Typography variant='h5' component='span'>
-          View Merge PDF
+          {isGeneral ? `View ${MENU_NAME}` : 'View Merge PDF'}
         </Typography>
         <DialogCloseButton onClick={onClose} aria-label='Close document details' disableRipple>
           <i className='tabler-x' />
@@ -100,6 +103,7 @@ const MergePdfViewModal = ({ open, job, onClose }: Props) => {
           <Grid size={12}>
             <CustomTextField fullWidth disabled label='Created By' value={currentJob?.CREATE_BY ?? ''} />
           </Grid>
+          {!isGeneral && (
           <Grid size={12}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 3 }}>
               <Typography variant='subtitle1'>สถานะเอกสาร</Typography>
@@ -134,7 +138,7 @@ const MergePdfViewModal = ({ open, job, onClose }: Props) => {
                         }}
                       >
                         <DocumentStatusIndicator
-                          required={category.required}
+                          required={!isGeneral && category.required}
                           name={category.name}
                           pageCount={currentJob?.DOCUMENT_PAGE_COUNTS ? count : undefined}
                         />
@@ -156,6 +160,7 @@ const MergePdfViewModal = ({ open, job, onClose }: Props) => {
               </Typography>
             )}
           </Grid>
+          )}
         </Grid>
       </DialogContent>
       <DialogActions>

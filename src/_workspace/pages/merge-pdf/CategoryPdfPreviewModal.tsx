@@ -1,10 +1,11 @@
 import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
-import MergePdfServices from '@/_workspace/services/merge-pdf/MergePdfServices'
 import type { MergePdfJob } from '@/_workspace/types/merge-pdf/MergePdf'
 import DialogCloseButton from '@/components/dialogs/DialogCloseButton'
 import Transition from '@/components/TransitionDialog'
 import { useObjectUrl } from './useObjectUrl'
+
+import { useDocumentWorkflow } from './DocumentWorkflowContext'
 
 interface Props {
   job: MergePdfJob
@@ -14,8 +15,9 @@ interface Props {
 }
 
 export default function CategoryPdfPreviewModal({ job, categoryId, categoryName, onClose }: Props) {
+  const { services: MergePdfServices, queryKey } = useDocumentWorkflow()
   const query = useQuery({
-    queryKey: ['MERGE_PDF', 'category-preview', job.JOB_ID, job.ROW_VERSION, categoryId],
+    queryKey: [queryKey, 'category-preview', job.JOB_ID, job.ROW_VERSION, categoryId],
     queryFn: async ({ signal }) => (await MergePdfServices.categoryPdf(job.JOB_ID, categoryId, signal)).data,
     staleTime: 300_000
   })

@@ -9,7 +9,6 @@ import { DxProvider, useDxContext } from '@/_template/DxContextProvider'
 import DxWatchSearchFilters from '@/_template/DxWatchSearchFilters'
 import SkeletonCustom from '@/components/SkeletonCustom'
 
-import { MENU_ID } from './env'
 import MergePdfSearchFilters from './MergePdfSearchFilters'
 import MergePdfDashboard from './MergePdfDashboard'
 import MergePdfSearchResult from './MergePdfSearchResult'
@@ -19,6 +18,8 @@ import {
   type MergePdfListValues
 } from './validationSchema'
 
+import { useDocumentWorkflow } from './DocumentWorkflowContext'
+
 interface Props {
   onOpen: (jobId: number) => void
   onAdd: (month: string) => void
@@ -27,13 +28,14 @@ interface Props {
 }
 
 const InnerList = ({ onOpen, onAdd, creatingDraft, refreshVersion }: Props) => {
+  const { MENU_ID, isGeneral } = useDocumentWorkflow()
   const { setIsEnableFetching } = useDxContext()
   const [appliedSearchFilters, setAppliedSearchFilters] = useState<MergePdfListValues['searchFilters'] | null>(null)
   const [profileSaveRequest, setProfileSaveRequest] = useState(0)
   const methods = useForm<MergePdfListValues>({
     resolver: zodResolver(mergePdfListSchema),
     defaultValues: async () => {
-      const values = await fetchMergePdfListValues(MENU_ID)
+      const values = await fetchMergePdfListValues(MENU_ID, isGeneral)
       setAppliedSearchFilters(values.searchFilters)
       return values
     }
@@ -52,7 +54,7 @@ const InnerList = ({ onOpen, onAdd, creatingDraft, refreshVersion }: Props) => {
         <DxWatchSearchFilters
           MENU_ID={MENU_ID}
           searchFiltersData={searchFilters}
-          searchResultsMetadata={{ columnOrderVersion: 1 }}
+          searchResultsMetadata={{ columnOrderVersion: isGeneral ? 2 : 1 }}
           saveRequest={profileSaveRequest}
           saveOnMount={methods.getValues('searchResults.needsColumnOrderMigration') === true}
         />
