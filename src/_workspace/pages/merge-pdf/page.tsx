@@ -45,11 +45,7 @@ import {
   useMergePdfPagePreview
 } from '@/_workspace/react-query/hooks/useMergePdf'
 import { useDocumentOrder } from '@/_workspace/react-query/hooks/useSettings'
-import SettingsServices from '@/_workspace/services/settings/SettingsServices'
-import {
-  type MergePdfDetail,
-  type MergePdfDocument
-} from '@/_workspace/types/merge-pdf/MergePdf'
+import { type MergePdfDetail, type MergePdfDocument } from '@/_workspace/types/merge-pdf/MergePdf'
 import { ToastMessageError, ToastMessageSuccess } from '@/components/ToastMessage'
 import CustomTextField from '@/components/mui/TextField'
 import SelectCustom from '@/components/react-select/SelectCustom'
@@ -88,18 +84,16 @@ const errorMessage = (error: unknown): string => {
   return error instanceof Error ? error.message : 'Operation failed'
 }
 
-const loadCategoryRanks = async () => {
-  const response = await SettingsServices.documentOrder()
-  if (!response.data.Status || !response.data.ResultOnDb.length)
-    throw new Error(response.data.Message || 'Unable to load document order')
-  return categoryRanks(response.data.ResultOnDb.filter(category => category.IS_ENABLED === 1))
-}
-
 type Confirmation = { kind: 'complete' } | { kind: 'document'; id: number } | null
 
 const standardImportTypes = [1, 2, 4, 9]
 
-const EntryStatusCheckbox = ({ source, disabled, onToggle, confirmLabel = 'Confirm Status 04' }: {
+const EntryStatusCheckbox = ({
+  source,
+  disabled,
+  onToggle,
+  confirmLabel = 'Confirm Status 04'
+}: {
   source?: MergePdfDocument
   disabled: boolean
   onToggle: () => void
@@ -130,7 +124,20 @@ const isExcelFile = (file: File) => /\.xlsx?$/i.test(file.name)
 const autoDetectExcelType = { value: 0, label: 'Auto-detect per page' }
 
 const MergePdfPage = () => {
-  const { services: MergePdfServices, isGeneral, MENU_NAME, breadcrumbNavigation } = useDocumentWorkflow()
+  const {
+    services: MergePdfServices,
+    settingsServices,
+    isGeneral,
+    isExport,
+    MENU_NAME,
+    breadcrumbNavigation
+  } = useDocumentWorkflow()
+  const loadCategoryRanks = async () => {
+    const response = await settingsServices.documentOrder()
+    if (!response.data.Status || !response.data.ResultOnDb.length)
+      throw new Error(response.data.Message || 'Unable to load document order')
+    return categoryRanks(response.data.ResultOnDb.filter(category => category.IS_ENABLED === 1))
+  }
   const [selectedJobId, setSelectedJobId] = useState<number | null>(null)
   const categoryQuery = useDocumentOrder(!isGeneral)
   const categories = isGeneral ? [] : categoryQuery.data?.data.Status ? categoryQuery.data.data.ResultOnDb : undefined
@@ -152,7 +159,14 @@ const MergePdfPage = () => {
   const [checkedPageIds, setCheckedPageIds] = useState<number[]>([])
   const [batchCategoryId, setBatchCategoryId] = useState<number | null>(null)
   const painted = useRef(false)
-  const paintGesture = useRef<{ pointerId: number; startId: number; x: number; y: number; lastX: number; lastY: number } | null>(null)
+  const paintGesture = useRef<{
+    pointerId: number
+    startId: number
+    x: number
+    y: number
+    lastX: number
+    lastY: number
+  } | null>(null)
   const pendingPaintIds = useRef(new Set<number>())
   const paintFrame = useRef<number | null>(null)
   useEffect(() => {
@@ -160,12 +174,17 @@ const MergePdfPage = () => {
       paintFrame.current = null
       const additions = [...pendingPaintIds.current]
       pendingPaintIds.current.clear()
-      if (additions.length) setCheckedPageIds(ids => {
-        const selected = new Set(ids)
-        let changed = false
-        for (const id of additions) if (!selected.has(id)) { selected.add(id); changed = true }
-        return changed ? [...selected] : ids
-      })
+      if (additions.length)
+        setCheckedPageIds(ids => {
+          const selected = new Set(ids)
+          let changed = false
+          for (const id of additions)
+            if (!selected.has(id)) {
+              selected.add(id)
+              changed = true
+            }
+          return changed ? [...selected] : ids
+        })
     }
     const move = (event: PointerEvent) => {
       const gesture = paintGesture.current
@@ -176,8 +195,8 @@ const MergePdfPage = () => {
       const distance = Math.hypot(event.clientX - gesture.lastX, event.clientY - gesture.lastY)
       const steps = Math.max(1, Math.ceil(distance / 24))
       for (let i = 1; i <= steps; i++) {
-        const x = gesture.lastX + (event.clientX - gesture.lastX) * i / steps
-        const y = gesture.lastY + (event.clientY - gesture.lastY) * i / steps
+        const x = gesture.lastX + ((event.clientX - gesture.lastX) * i) / steps
+        const y = gesture.lastY + ((event.clientY - gesture.lastY) * i) / steps
         const card = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-select-page-id]')
         if (card?.dataset.selectPageId) pendingPaintIds.current.add(Number(card.dataset.selectPageId))
       }
@@ -233,13 +252,19 @@ const MergePdfPage = () => {
       jobId: current.job.JOB_ID,
       rowVersion: current.job.ROW_VERSION,
       changes: {
-        ...(isGeneral ? { title: current.job.JOB_TITLE.trim() } : { stampCoordinates: jobStampCoordinates(current.job) }),
-        pages: current.pages.map(page => ({ ...page, DESCRIPTION: isGeneral || page.CATEGORY_ID === 10 ? page.DESCRIPTION : null })),
+        ...(isGeneral
+          ? { title: current.job.JOB_TITLE.trim() }
+          : { stampCoordinates: jobStampCoordinates(current.job) }),
+        pages: current.pages.map(page => ({
+          ...page,
+          DESCRIPTION: isGeneral || page.CATEGORY_ID === 10 ? page.DESCRIPTION : null
+        })),
         documents: current.documents.map(doc => ({
           ...doc,
-          DESCRIPTION: isGeneral ? doc.DESCRIPTION :
-            doc.CATEGORY_ID === 10 &&
-            current.pages.some(page => page.DOCUMENT_ID === doc.DOCUMENT_ID && page.CATEGORY_ID === 10)
+          DESCRIPTION: isGeneral
+            ? doc.DESCRIPTION
+            : doc.CATEGORY_ID === 10 &&
+                current.pages.some(page => page.DOCUMENT_ID === doc.DOCUMENT_ID && page.CATEGORY_ID === 10)
               ? doc.DESCRIPTION ||
                 current.pages
                   .find(page => page.DOCUMENT_ID === doc.DOCUMENT_ID && page.CATEGORY_ID === 10)
@@ -311,7 +336,9 @@ const MergePdfPage = () => {
     }
   }
   const selectedPage = detail?.pages.find(page => page.PAGE_ID === selectedPageId) ?? detail?.pages[0]
-  useEffect(() => { setDeskewInput(String(selectedPage?.DESKEW_DEGREES ?? 0)) }, [selectedPage?.PAGE_ID, selectedPage?.DESKEW_DEGREES, previewOpen])
+  useEffect(() => {
+    setDeskewInput(String(selectedPage?.DESKEW_DEGREES ?? 0))
+  }, [selectedPage?.PAGE_ID, selectedPage?.DESKEW_DEGREES, previewOpen])
   const selectedPageIndex = detail?.pages.findIndex(page => page.PAGE_ID === selectedPage?.PAGE_ID) ?? -1
   const savedDeskew = selectedPage?.DESKEW_DEGREES ?? 0
   const deskewAngle = Number(deskewInput)
@@ -326,7 +353,9 @@ const MergePdfPage = () => {
     setCheckedPageIds([])
     void changeDraft(current => ({
       ...current,
-      pages: current.pages.map(page => page.PAGE_ID === selectedPage.PAGE_ID ? { ...page, DESKEW_DEGREES: deskewAngle } : page)
+      pages: current.pages.map(page =>
+        page.PAGE_ID === selectedPage.PAGE_ID ? { ...page, DESKEW_DEGREES: deskewAngle } : page
+      )
     }))
   }
   const closePagePreview = () => {
@@ -360,13 +389,14 @@ const MergePdfPage = () => {
     !!detail?.pages.length &&
     !!categories &&
     (!isGeneral || !!detail.job.JOB_TITLE.trim()) &&
-    (isGeneral || (
-      enabledCategories.every(category =>
-        !category.REQUIRED_FOR_COMPLETE || detail.pages.some(page => page.CATEGORY_ID === category.CATEGORY_ID)
-      ) && detail.documents
-        .filter(document => importEntryDocumentIds.has(document.DOCUMENT_ID))
-        .every(document => document.ENTRY_STATUS_CODE === '04')
-    ))
+    (isGeneral ||
+      (enabledCategories.every(
+        category =>
+          !category.REQUIRED_FOR_COMPLETE || detail.pages.some(page => page.CATEGORY_ID === category.CATEGORY_ID)
+      ) &&
+        detail.documents
+          .filter(document => importEntryDocumentIds.has(document.DOCUMENT_ID))
+          .every(document => document.ENTRY_STATUS_CODE === '04')))
   const hasCompleted =
     !!detail &&
     (detail.job.STATUS === 'COMPLETED' ||
@@ -376,13 +406,21 @@ const MergePdfPage = () => {
   const currentPublication = detail?.publications.find(publication => publication.STATUS === 'PUBLISHED')
   const activeCheckedIds = checkedPageIds.filter(id => detail?.pages.some(page => page.PAGE_ID === id))
   const maxBulkPosition = (detail?.pages.length ?? 0) - activeCheckedIds.length + 1
-  const categoryOptions = enabledCategories.map(category => ({ value: category.CATEGORY_ID, label: category.CATEGORY_NAME }))
+  const categoryOptions = enabledCategories.map(category => ({
+    value: category.CATEGORY_ID,
+    label: category.CATEGORY_NAME
+  }))
   const categoryOption = (id: number) => ({ value: id, label: categoryNames.get(id) ?? `Document type ${id}` })
   const presetNames = standardImportTypes.map(id => categoryOptions.find(option => option.value === id)?.label)
-  const sourceDocuments = detail?.documents.slice().sort((a, b) => isGeneral ? a.UPLOAD_ORDER - b.UPLOAD_ORDER :
-    (categoryPositions.get(a.CATEGORY_ID) ?? Number.MAX_SAFE_INTEGER) -
-    (categoryPositions.get(b.CATEGORY_ID) ?? Number.MAX_SAFE_INTEGER) || a.UPLOAD_ORDER - b.UPLOAD_ORDER
-  ) ?? []
+  const sourceDocuments =
+    detail?.documents
+      .slice()
+      .sort((a, b) =>
+        isGeneral
+          ? a.UPLOAD_ORDER - b.UPLOAD_ORDER
+          : (categoryPositions.get(a.CATEGORY_ID) ?? Number.MAX_SAFE_INTEGER) -
+              (categoryPositions.get(b.CATEGORY_ID) ?? Number.MAX_SAFE_INTEGER) || a.UPLOAD_ORDER - b.UPLOAD_ORDER
+      ) ?? []
   const excelSourceTypes = new Map<number, Set<string>>()
   for (const page of detail?.pages ?? []) {
     if (documentsById.get(page.DOCUMENT_ID)?.SOURCE_TYPE !== 'EXCEL') continue
@@ -437,7 +475,9 @@ const MergePdfPage = () => {
   const createDraft = (month: string) => {
     if (busy) return
     void run(async () => {
-      const created = firstDetail(await actions.create.mutateAsync({ title: '', reference: null, ...(isGeneral ? {} : { month }) }))
+      const created = firstDetail(
+        await actions.create.mutateAsync({ title: '', reference: null, ...(isGeneral ? {} : { month }) })
+      )
       startEditor(created.job.JOB_ID, 'Add')
     }, 'Draft created')
   }
@@ -466,7 +506,9 @@ const MergePdfPage = () => {
       // Validate the whole batch before inserting any pages into the working document.
       for (const upload of files) {
         const response = await MergePdfServices.prepareFile(
-          upload.file, !isGeneral && importMode === 'combined', isGeneral ? 10 : upload.categoryId,
+          upload.file,
+          !isGeneral && importMode === 'combined',
+          isGeneral ? 10 : upload.categoryId,
           !isGeneral && isExcelFile(upload.file) && !upload.typeSelected
         )
         const prepared = response.data.ResultOnDb[0]
@@ -482,8 +524,10 @@ const MergePdfPage = () => {
           const { file } = upload
           const documentId = temporaryId.current--
           const detectedTypes = new Set(prepared.classifications?.map(page => page.categoryId))
-          const documentCategory = isGeneral || importMode === 'combined' || detectedTypes.size > 1 ? 10
-            : (detectedTypes.values().next().value ?? upload.categoryId)
+          const documentCategory =
+            isGeneral || importMode === 'combined' || detectedTypes.size > 1
+              ? 10
+              : (detectedTypes.values().next().value ?? upload.categoryId)
           const pages = Array.from({ length: prepared.pageCount }, (_, index) => ({
             PAGE_ID: temporaryId.current--,
             DOCUMENT_ID: documentId,
@@ -501,7 +545,9 @@ const MergePdfPage = () => {
             [documentId]: { file, pdf: base64Pdf(prepared.pdf), thumbnails: prepared.thumbnails }
           }))
           await changeDraft(current => {
-            const ordered = isGeneral ? [...current.pages, ...pages] : insertPagesByCategory(current.pages, pages, ranks)
+            const ordered = isGeneral
+              ? [...current.pages, ...pages]
+              : insertPagesByCategory(current.pages, pages, ranks)
             return {
               ...current,
               pages: ordered.map((page, index) => ({ ...page, SORT_ORDER: index + 1 })),
@@ -736,10 +782,7 @@ const MergePdfPage = () => {
             jobId: detail.job.JOB_ID,
             documentId,
             rowVersion: detail.job.ROW_VERSION,
-            statusCode:
-              documentsById.get(documentId)?.ENTRY_STATUS_CODE === '04'
-                ? null
-                : '04'
+            statusCode: documentsById.get(documentId)?.ENTRY_STATUS_CODE === '04' ? null : '04'
           })
         )
         setCheckedPageIds([])
@@ -845,13 +888,13 @@ const MergePdfPage = () => {
             </Button>
             <Typography variant='h5'>
               {/* {editorMode} Merge PDF{detail ? ` · ${detail.job.JOB_TITLE}` : ''} */}
-              {editorMode} {isGeneral ? MENU_NAME : 'Merge PDF'}
+              {editorMode} {MENU_NAME}
             </Typography>
           </Box>
           <Stack spacing={6}>
             <Card>
               <CardHeader
-                title={isGeneral ? 'Document information' : detail?.job.JOB_TITLE ?? 'Loading...'}
+                title={isGeneral ? 'Document information' : (detail?.job.JOB_TITLE ?? 'Loading...')}
                 titleTypographyProps={{ variant: 'h5' }}
                 action={
                   detail && (
@@ -867,7 +910,7 @@ const MergePdfPage = () => {
                 <Grid container spacing={4} alignItems='flex-start'>
                   <Grid size={{ xs: 12, md: 7 }}>
                     <CustomTextField
-                      label={isGeneral ? 'Document Name' : 'Document name (Auto)'}
+                      label={isExport ? 'Reserved Index' : isGeneral ? 'Document Name' : 'Document name (Auto)'}
                       required={isGeneral}
                       placeholder='Enter ...'
                       disabled={!isGeneral || busy || !detail}
@@ -877,9 +920,22 @@ const MergePdfPage = () => {
                       }}
                       fullWidth
                       slotProps={{ input: { sx: { height: 44 } }, htmlInput: { maxLength: 255 } }}
-                      value={detail ? (!isGeneral && /^I\d{2}-\d{4,}$/.test(detail.job.JOB_CODE) ? detail.job.JOB_CODE : detail.job.JOB_TITLE) : ''}
+                      value={
+                        detail
+                          ? !isGeneral && /^I\d{2}-\d{4,}$/.test(detail.job.JOB_CODE)
+                            ? detail.job.JOB_CODE
+                            : detail.job.JOB_TITLE
+                          : ''
+                      }
                     />
                   </Grid>
+                  {isExport && detail && (
+                    <Grid size={12}>
+                      <Typography variant='body2'>
+                        HAWB: {detail.job.EXPORT_HAWB} · Invoice: {detail.job.EXPORT_INVOICE}
+                      </Typography>
+                    </Grid>
+                  )}
                   {currentPublication && (
                     <Grid size={{ xs: 12, md: 5 }} sx={{ alignSelf: 'flex-end' }}>
                       <Button
@@ -905,269 +961,293 @@ const MergePdfPage = () => {
                     busy={busy}
                     dropzone={{ getRootProps, getInputProps, isDragActive }}
                     onRemove={id => setFiles(current => current.filter(file => file.id !== id))}
-                    onNoteChange={(id, description) => setFiles(current => current.map(file => file.id === id ? { ...file, description } : file))}
+                    onNoteChange={(id, description) =>
+                      setFiles(current => current.map(file => (file.id === id ? { ...file, description } : file)))
+                    }
                     onClear={() => setFiles([])}
                     onAdd={() => void importFiles()}
                   />
                 ) : (
-                <Card>
-                  <CardHeader
-                    title='Import documents'
-                    subheader='Import PDF, Excel or images and review the page order before completion.'
-                    titleTypographyProps={{ variant: 'h5' }}
-                  />
-                  <CardContent>
-                    {!categories && (
-                      <Alert
-                        severity={categoryQuery.isFetching ? 'info' : 'error'}
-                        sx={{ mb: 3 }}
-                        action={!categoryQuery.isFetching && <Button onClick={() => void categoryQuery.refetch()}>Retry</Button>}
-                      >
-                        {categoryQuery.isFetching ? 'Loading document types…' : 'Could not load document types.'}
-                      </Alert>
-                    )}
-                    <Tabs
-                      value={importMode}
-                      aria-label='Import mode'
-                      onChange={(_, value) => {
-                        setImportMode(value)
-                        setFiles([])
-                      }}
-                      sx={{ mb: 4 }}
-                    >
-                      <Tab value='manual' label='Choose document type' disabled={busy} />
-                      <Tab value='combined' label='Combined file' disabled={busy} />
-                    </Tabs>
-                    <Stack spacing={4}>
-                      <Box
-                        {...getRootProps()}
-                        sx={{
-                          width: '100%',
-                          minHeight: 148,
-                          p: { xs: 3, sm: 4 },
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          textAlign: 'center',
-                          border: '2px dashed',
-                          borderColor: isDragActive ? 'primary.main' : 'divider',
-                          borderRadius: 2,
-                          bgcolor: isDragActive ? 'action.hover' : 'background.default',
-                          cursor: busy ? 'default' : 'pointer',
-                          transition: theme =>
-                            theme.transitions.create(['border-color', 'background-color', 'box-shadow']),
-                          ...(isDragActive && { boxShadow: theme => `0 0 0 3px ${theme.palette.primary.main}22` }),
-                          '&:hover': {
-                            borderColor: busy ? 'divider' : 'primary.main',
-                            bgcolor: busy ? 'background.default' : 'action.hover'
-                          },
-                          '&:focus-visible': {
-                            outline: '2px solid',
-                            outlineColor: 'primary.main',
-                            outlineOffset: 2
+                  <Card>
+                    <CardHeader
+                      title='Import documents'
+                      subheader='Import PDF, Excel or images and review the page order before completion.'
+                      titleTypographyProps={{ variant: 'h5' }}
+                    />
+                    <CardContent>
+                      {!categories && (
+                        <Alert
+                          severity={categoryQuery.isFetching ? 'info' : 'error'}
+                          sx={{ mb: 3 }}
+                          action={
+                            !categoryQuery.isFetching && (
+                              <Button onClick={() => void categoryQuery.refetch()}>Retry</Button>
+                            )
                           }
+                        >
+                          {categoryQuery.isFetching ? 'Loading document types…' : 'Could not load document types.'}
+                        </Alert>
+                      )}
+                      <Tabs
+                        value={importMode}
+                        aria-label='Import mode'
+                        onChange={(_, value) => {
+                          setImportMode(value)
+                          setFiles([])
                         }}
+                        sx={{ mb: 4 }}
                       >
-                        <input {...getInputProps({ id: 'merge-pdf-file-input' })} />
-                        <Stack spacing={1} alignItems='center'>
-                          <Box
-                            sx={{
-                              width: 44,
-                              height: 44,
-                              display: 'grid',
-                              placeItems: 'center',
-                              borderRadius: '50%',
-                              color: 'primary.main',
-                              bgcolor: 'action.hover'
-                            }}
-                          >
-                            <i className={isDragActive ? 'tabler-download' : 'tabler-cloud-upload'} />
-                          </Box>
-                          <Typography variant='subtitle1' fontWeight={600}>
-                            {isDragActive
-                              ? 'Drop files here'
-                              : files.length
-                                ? `${files.length} file(s) ready to import`
-                                : 'Drag and drop files here'}
-                          </Typography>
-                          <Typography variant='body2' color='text.secondary'>
-                            {importMode === 'combined' ? 'PDF files only' : 'PDF, Excel or images'} · Click to browse
-                          </Typography>
-                        </Stack>
-                      </Box>
-                      {!!files.length && (
-                        <Stack spacing={2}>
-                          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
-                            <Typography variant='subtitle2'>Files to import ({files.length})</Typography>
-                            <Stack direction='row' spacing={1} flexWrap='wrap'>
-                              {importMode === 'manual' && presetNames.slice(0, files.length).some(Boolean) && (
-                                <Tooltip title={presetNames.filter(Boolean).join(', ')}>
-                                  <span>
-                                    <Button
-                                      size='small'
-                                      disabled={busy}
-                                      onClick={() =>
-                                        setFiles(current =>
-                                          current.map((file, index) =>
-                                            presetNames[index]
-                                              ? { ...file, categoryId: standardImportTypes[index], typeSelected: true, isDetecting: false }
-                                              : file
-                                          )
-                                        )
-                                      }
-                                    >
-                                      Set first 4 types
-                                    </Button>
-                                  </span>
-                                </Tooltip>
-                              )}
-                              <Button size='small' color='inherit' disabled={busy} onClick={() => setFiles([])}>
-                                Clear all
-                              </Button>
-                            </Stack>
-                          </Box>
-                          {files.map(upload => {
-                            const excel = isExcelFile(upload.file)
-                            const autoDetect = excel && !upload.typeSelected
-                            const showDescription = importMode === 'combined' ||
-                              autoDetect ||
-                              (upload.categoryId === 10 && (!upload.isDetecting || upload.typeSelected))
-                            const extension = upload.file.name.split('.').pop()?.toUpperCase() ?? 'FILE'
-                            const fileSize =
-                              upload.file.size < 1024
-                                ? `${upload.file.size} B`
-                                : `${(upload.file.size / 1024 / 1024).toFixed(upload.file.size < 1024 * 1024 ? 1 : 2)} MB`
-                            return (
-                              <Box
-                                key={upload.id}
-                                sx={{
-                                  p: 2,
-                                  border: 1,
-                                  borderColor: 'divider',
-                                  borderRadius: 1.5,
-                                  bgcolor: 'background.paper'
-                                }}
-                              >
-                                <Grid container spacing={2} alignItems='center'>
-                                  <Grid size={{ xs: 12, sm: showDescription ? 4 : importMode === 'manual' ? 5 : 8 }}>
-                                    <Stack direction='row' spacing={2} alignItems='center' sx={{ minWidth: 0 }}>
-                                      <Box
-                                        sx={{
-                                          width: 42,
-                                          height: 42,
-                                          flexShrink: 0,
-                                          display: 'grid',
-                                          placeItems: 'center',
-                                          borderRadius: 1,
-                                          color: 'primary.main',
-                                          bgcolor: 'action.hover'
-                                        }}
-                                      >
-                                        <i className='tabler-file-description' />
-                                      </Box>
-                                      <Box sx={{ minWidth: 0 }}>
-                                        <Typography
-                                          variant='body2'
-                                          fontWeight={600}
-                                          title={upload.file.name}
-                                          sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-                                        >
-                                          {upload.file.name}
-                                        </Typography>
-                                        <Typography variant='caption' color='text.secondary'>
-                                          {extension} · {fileSize}
-                                          {upload.isDetecting ? ' · Detecting type...' : ''}
-                                        </Typography>
-                                      </Box>
-                                    </Stack>
-                                  </Grid>
-                                  <Grid
-                                    size={{
-                                      xs: showDescription ? 12 : 10,
-                                      sm: showDescription ? 3 : importMode === 'manual' ? 6 : 3
-                                    }}
-                                  >
-                                    {importMode === 'manual' ? (
-                                      <SelectCustom
-                                        inputId={`merge-pdf-document-type-${upload.id}`}
-                                        name={`documentType-${upload.id}`}
-                                        label='Document type'
-                                        placeholder='Select ...'
-                                        classNamePrefix='select'
-                                        options={excel ? [autoDetectExcelType, ...categoryOptions] : categoryOptions}
-                                        value={autoDetect ? autoDetectExcelType : categoryOption(upload.categoryId)}
-                                        isDisabled={busy}
-                                        onChange={option => {
-                                          if (option) {
-                                            setFiles(current => current.map(item => item.id === upload.id
-                                              ? { ...item, categoryId: option.value || 10, typeSelected: option.value !== 0 }
-                                              : item))
-                                          }
-                                        }}
-                                      />
-                                    ) : (
-                                      <Chip
+                        <Tab value='manual' label='Choose document type' disabled={busy} />
+                        <Tab value='combined' label='Combined file' disabled={busy} />
+                      </Tabs>
+                      <Stack spacing={4}>
+                        <Box
+                          {...getRootProps()}
+                          sx={{
+                            width: '100%',
+                            minHeight: 148,
+                            p: { xs: 3, sm: 4 },
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            textAlign: 'center',
+                            border: '2px dashed',
+                            borderColor: isDragActive ? 'primary.main' : 'divider',
+                            borderRadius: 2,
+                            bgcolor: isDragActive ? 'action.hover' : 'background.default',
+                            cursor: busy ? 'default' : 'pointer',
+                            transition: theme =>
+                              theme.transitions.create(['border-color', 'background-color', 'box-shadow']),
+                            ...(isDragActive && { boxShadow: theme => `0 0 0 3px ${theme.palette.primary.main}22` }),
+                            '&:hover': {
+                              borderColor: busy ? 'divider' : 'primary.main',
+                              bgcolor: busy ? 'background.default' : 'action.hover'
+                            },
+                            '&:focus-visible': {
+                              outline: '2px solid',
+                              outlineColor: 'primary.main',
+                              outlineOffset: 2
+                            }
+                          }}
+                        >
+                          <input {...getInputProps({ id: 'merge-pdf-file-input' })} />
+                          <Stack spacing={1} alignItems='center'>
+                            <Box
+                              sx={{
+                                width: 44,
+                                height: 44,
+                                display: 'grid',
+                                placeItems: 'center',
+                                borderRadius: '50%',
+                                color: 'primary.main',
+                                bgcolor: 'action.hover'
+                              }}
+                            >
+                              <i className={isDragActive ? 'tabler-download' : 'tabler-cloud-upload'} />
+                            </Box>
+                            <Typography variant='subtitle1' fontWeight={600}>
+                              {isDragActive
+                                ? 'Drop files here'
+                                : files.length
+                                  ? `${files.length} file(s) ready to import`
+                                  : 'Drag and drop files here'}
+                            </Typography>
+                            <Typography variant='body2' color='text.secondary'>
+                              {importMode === 'combined' ? 'PDF files only' : 'PDF, Excel or images'} · Click to browse
+                            </Typography>
+                          </Stack>
+                        </Box>
+                        {!!files.length && (
+                          <Stack spacing={2}>
+                            <Box
+                              sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}
+                            >
+                              <Typography variant='subtitle2'>Files to import ({files.length})</Typography>
+                              <Stack direction='row' spacing={1} flexWrap='wrap'>
+                                {importMode === 'manual' && presetNames.slice(0, files.length).some(Boolean) && (
+                                  <Tooltip title={presetNames.filter(Boolean).join(', ')}>
+                                    <span>
+                                      <Button
                                         size='small'
-                                        variant='tonal'
-                                        color='primary'
-                                        label='Auto-detect page types'
-                                      />
-                                    )}
-                                  </Grid>
-                                  {showDescription && (
-                                    <Grid size={{ xs: 10, sm: 4 }}>
-                                      <CustomTextField
-                                        id={`merge-pdf-import-description-${upload.id}`}
-                                        label='Description (optional)'
-                                        fullWidth
-                                        placeholder={importMode === 'combined' || autoDetect
-                                          ? `Applies to ${categoryOption(10).label} pages`
-                                          : `Describe this ${categoryOption(10).label} document`}
-                                        value={upload.description}
                                         disabled={busy}
-                                        inputProps={{ maxLength: 1000 }}
-                                        onChange={event => {
-                                          const description = event.target.value
+                                        onClick={() =>
                                           setFiles(current =>
-                                            current.map(item =>
-                                              item.id === upload.id ? { ...item, description } : item
+                                            current.map((file, index) =>
+                                              presetNames[index]
+                                                ? {
+                                                    ...file,
+                                                    categoryId: standardImportTypes[index],
+                                                    typeSelected: true,
+                                                    isDetecting: false
+                                                  }
+                                                : file
                                             )
                                           )
-                                        }}
-                                      />
+                                        }
+                                      >
+                                        Set first 4 types
+                                      </Button>
+                                    </span>
+                                  </Tooltip>
+                                )}
+                                <Button size='small' color='inherit' disabled={busy} onClick={() => setFiles([])}>
+                                  Clear all
+                                </Button>
+                              </Stack>
+                            </Box>
+                            {files.map(upload => {
+                              const excel = isExcelFile(upload.file)
+                              const autoDetect = excel && !upload.typeSelected
+                              const showDescription =
+                                importMode === 'combined' ||
+                                autoDetect ||
+                                (upload.categoryId === 10 && (!upload.isDetecting || upload.typeSelected))
+                              const extension = upload.file.name.split('.').pop()?.toUpperCase() ?? 'FILE'
+                              const fileSize =
+                                upload.file.size < 1024
+                                  ? `${upload.file.size} B`
+                                  : `${(upload.file.size / 1024 / 1024).toFixed(upload.file.size < 1024 * 1024 ? 1 : 2)} MB`
+                              return (
+                                <Box
+                                  key={upload.id}
+                                  sx={{
+                                    p: 2,
+                                    border: 1,
+                                    borderColor: 'divider',
+                                    borderRadius: 1.5,
+                                    bgcolor: 'background.paper'
+                                  }}
+                                >
+                                  <Grid container spacing={2} alignItems='center'>
+                                    <Grid size={{ xs: 12, sm: showDescription ? 4 : importMode === 'manual' ? 5 : 8 }}>
+                                      <Stack direction='row' spacing={2} alignItems='center' sx={{ minWidth: 0 }}>
+                                        <Box
+                                          sx={{
+                                            width: 42,
+                                            height: 42,
+                                            flexShrink: 0,
+                                            display: 'grid',
+                                            placeItems: 'center',
+                                            borderRadius: 1,
+                                            color: 'primary.main',
+                                            bgcolor: 'action.hover'
+                                          }}
+                                        >
+                                          <i className='tabler-file-description' />
+                                        </Box>
+                                        <Box sx={{ minWidth: 0 }}>
+                                          <Typography
+                                            variant='body2'
+                                            fontWeight={600}
+                                            title={upload.file.name}
+                                            sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                                          >
+                                            {upload.file.name}
+                                          </Typography>
+                                          <Typography variant='caption' color='text.secondary'>
+                                            {extension} · {fileSize}
+                                            {upload.isDetecting ? ' · Detecting type...' : ''}
+                                          </Typography>
+                                        </Box>
+                                      </Stack>
                                     </Grid>
-                                  )}
-                                  <Grid size={{ xs: 2, sm: 1 }} sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-                                    <IconButton
-                                      aria-label={`Remove ${upload.file.name}`}
-                                      disabled={busy}
-                                      color='error'
-                                      onClick={() => {
-                                        setFiles(current => current.filter(item => item.id !== upload.id))
+                                    <Grid
+                                      size={{
+                                        xs: showDescription ? 12 : 10,
+                                        sm: showDescription ? 3 : importMode === 'manual' ? 6 : 3
                                       }}
                                     >
-                                      <i className='tabler-x' />
-                                    </IconButton>
+                                      {importMode === 'manual' ? (
+                                        <SelectCustom
+                                          inputId={`merge-pdf-document-type-${upload.id}`}
+                                          name={`documentType-${upload.id}`}
+                                          label='Document type'
+                                          placeholder='Select ...'
+                                          classNamePrefix='select'
+                                          options={excel ? [autoDetectExcelType, ...categoryOptions] : categoryOptions}
+                                          value={autoDetect ? autoDetectExcelType : categoryOption(upload.categoryId)}
+                                          isDisabled={busy}
+                                          onChange={option => {
+                                            if (option) {
+                                              setFiles(current =>
+                                                current.map(item =>
+                                                  item.id === upload.id
+                                                    ? {
+                                                        ...item,
+                                                        categoryId: option.value || 10,
+                                                        typeSelected: option.value !== 0
+                                                      }
+                                                    : item
+                                                )
+                                              )
+                                            }
+                                          }}
+                                        />
+                                      ) : (
+                                        <Chip
+                                          size='small'
+                                          variant='tonal'
+                                          color='primary'
+                                          label='Auto-detect page types'
+                                        />
+                                      )}
+                                    </Grid>
+                                    {showDescription && (
+                                      <Grid size={{ xs: 10, sm: 4 }}>
+                                        <CustomTextField
+                                          id={`merge-pdf-import-description-${upload.id}`}
+                                          label='Description (optional)'
+                                          fullWidth
+                                          placeholder={
+                                            importMode === 'combined' || autoDetect
+                                              ? `Applies to ${categoryOption(10).label} pages`
+                                              : `Describe this ${categoryOption(10).label} document`
+                                          }
+                                          value={upload.description}
+                                          disabled={busy}
+                                          inputProps={{ maxLength: 1000 }}
+                                          onChange={event => {
+                                            const description = event.target.value
+                                            setFiles(current =>
+                                              current.map(item =>
+                                                item.id === upload.id ? { ...item, description } : item
+                                              )
+                                            )
+                                          }}
+                                        />
+                                      </Grid>
+                                    )}
+                                    <Grid size={{ xs: 2, sm: 1 }} sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+                                      <IconButton
+                                        aria-label={`Remove ${upload.file.name}`}
+                                        disabled={busy}
+                                        color='error'
+                                        onClick={() => {
+                                          setFiles(current => current.filter(item => item.id !== upload.id))
+                                        }}
+                                      >
+                                        <i className='tabler-x' />
+                                      </IconButton>
+                                    </Grid>
                                   </Grid>
-                                </Grid>
-                              </Box>
-                            )
-                          })}
-                        </Stack>
-                      )}
-                      <Box>
-                        <Button
-                          variant='contained'
-                          color='primary'
-                          disabled={busy || !categories || !files.length || files.some(file => file.isDetecting)}
-                          onClick={() => void importFiles()}
-                        >
-                          {busy ? 'Importing ...' : 'Import'}
-                        </Button>
-                      </Box>
-                    </Stack>
-                  </CardContent>
-                </Card>
+                                </Box>
+                              )
+                            })}
+                          </Stack>
+                        )}
+                        <Box>
+                          <Button
+                            variant='contained'
+                            color='primary'
+                            disabled={busy || !categories || !files.length || files.some(file => file.isDetecting)}
+                            onClick={() => void importFiles()}
+                          >
+                            {busy ? 'Importing ...' : 'Import'}
+                          </Button>
+                        </Box>
+                      </Stack>
+                    </CardContent>
+                  </Card>
                 )}
                 <Card sx={{ overflow: 'visible' }}>
                   <CardHeader
@@ -1176,15 +1256,15 @@ const MergePdfPage = () => {
                     titleTypographyProps={{ variant: 'h5' }}
                     action={
                       !isGeneral && (
-                      <Button
-                        variant='outlined'
-                        color='primary'
-                        size='small'
-                        disabled={busy || !categories || detail.pages.length < 2}
-                        onClick={sortByCategory}
-                      >
-                        Sort by document type
-                      </Button>
+                        <Button
+                          variant='outlined'
+                          color='primary'
+                          size='small'
+                          disabled={busy || !categories || detail.pages.length < 2}
+                          onClick={sortByCategory}
+                        >
+                          Sort by document type
+                        </Button>
                       )
                     }
                   />
@@ -1305,32 +1385,32 @@ const MergePdfPage = () => {
                             </Tooltip>
                           </Stack>
                           {!isGeneral && (
-                          <Stack direction='row' spacing={2} alignItems='flex-end'>
-                            <Box sx={{ flex: 1, minWidth: 180 }}>
-                              <SelectCustom
-                                inputId='merge-pdf-batch-type'
-                                name='batchType'
-                                label='Change document type'
-                                placeholder='Select ...'
-                                classNamePrefix='select'
-                                options={categoryOptions}
-                                value={categoryOptions.find(option => option.value === batchCategoryId) ?? null}
-                                isDisabled={busy}
-                                onChange={option => setBatchCategoryId(option?.value ?? null)}
-                              />
-                            </Box>
-                            <Button
-                              variant='outlined'
-                              sx={{ height: 40 }}
-                              disabled={busy || batchCategoryId === null}
-                              onClick={() =>
-                                batchCategoryId !== null &&
-                                void updateCheckedPages({ kind: 'category', categoryId: batchCategoryId })
-                              }
-                            >
-                              Apply
-                            </Button>
-                          </Stack>
+                            <Stack direction='row' spacing={2} alignItems='flex-end'>
+                              <Box sx={{ flex: 1, minWidth: 180 }}>
+                                <SelectCustom
+                                  inputId='merge-pdf-batch-type'
+                                  name='batchType'
+                                  label='Change document type'
+                                  placeholder='Select ...'
+                                  classNamePrefix='select'
+                                  options={categoryOptions}
+                                  value={categoryOptions.find(option => option.value === batchCategoryId) ?? null}
+                                  isDisabled={busy}
+                                  onChange={option => setBatchCategoryId(option?.value ?? null)}
+                                />
+                              </Box>
+                              <Button
+                                variant='outlined'
+                                sx={{ height: 40 }}
+                                disabled={busy || batchCategoryId === null}
+                                onClick={() =>
+                                  batchCategoryId !== null &&
+                                  void updateCheckedPages({ kind: 'category', categoryId: batchCategoryId })
+                                }
+                              >
+                                Apply
+                              </Button>
+                            </Stack>
                           )}
                           <Stack
                             direction='row'
@@ -1379,7 +1459,9 @@ const MergePdfPage = () => {
                         </Box>
                       )}
                     </Box>
-                    <Typography variant='caption' color='text.secondary'>Drag across page previews to select multiple pages. Use the grip to reorder.</Typography>
+                    <Typography variant='caption' color='text.secondary'>
+                      Drag across page previews to select multiple pages. Use the grip to reorder.
+                    </Typography>
                     {draggedPageId !== null && <GlobalStyles styles={{ '*': { cursor: 'move !important' } }} />}
                     <DndContext
                       sensors={sensors}
@@ -1410,10 +1492,20 @@ const MergePdfPage = () => {
                               onPaintStart={event => {
                                 if (busy || event.button !== 0 || event.pointerType !== 'mouse') return
                                 painted.current = false
-                                paintGesture.current = { pointerId: event.pointerId, startId: page.PAGE_ID, x: event.clientX, y: event.clientY, lastX: event.clientX, lastY: event.clientY }
+                                paintGesture.current = {
+                                  pointerId: event.pointerId,
+                                  startId: page.PAGE_ID,
+                                  x: event.clientX,
+                                  y: event.clientY,
+                                  lastX: event.clientX,
+                                  lastY: event.clientY
+                                }
                               }}
                               onSelect={() => {
-                                if (painted.current) { painted.current = false; return }
+                                if (painted.current) {
+                                  painted.current = false
+                                  return
+                                }
                                 setSelectedPageId(page.PAGE_ID)
                                 setPreviewZoom(null)
                                 setPreviewOpen(true)
@@ -1464,9 +1556,14 @@ const MergePdfPage = () => {
                           sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}
                         >
                           <Typography sx={{ flex: 1, minWidth: 200, overflowWrap: 'anywhere' }}>
-                            {!isGeneral && <>{excelSourceTypes.has(document.DOCUMENT_ID)
-                              ? Array.from(excelSourceTypes.get(document.DOCUMENT_ID)!).join(' / ')
-                              : categoryNames.get(document.CATEGORY_ID) ?? document.CATEGORY_NAME}:{' '}</>}
+                            {!isGeneral && (
+                              <>
+                                {excelSourceTypes.has(document.DOCUMENT_ID)
+                                  ? Array.from(excelSourceTypes.get(document.DOCUMENT_ID)!).join(' / ')
+                                  : (categoryNames.get(document.CATEGORY_ID) ?? document.CATEGORY_NAME)}
+                                :{' '}
+                              </>
+                            )}
                             <Button
                               disabled={busy}
                               onClick={() => void downloadSource(document.DOCUMENT_ID, document.ORIGINAL_FILE_NAME)}
@@ -1550,7 +1647,9 @@ const MergePdfPage = () => {
                 <Typography variant='body2' sx={{ mr: 'auto' }}>
                   {detail.pages.length} pages ·{' '}
                   {hasCompleted
-                    ? isGeneral ? 'Save Changes updates the saved PDF' : 'Save Changes updates the shared PDF'
+                    ? isGeneral
+                      ? 'Save Changes updates the saved PDF'
+                      : 'Save Changes updates the shared PDF'
                     : 'Changes are saved when you choose Save'}
                 </Typography>
                 {!hasCompleted && (
@@ -1586,12 +1685,29 @@ const MergePdfPage = () => {
           if (!busy && reason !== 'backdropClick') closePagePreview()
         }}
         onKeyDown={event => {
-          if (event.defaultPrevented || busy || !detail || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-          if (event.target instanceof Element && event.target.closest(
-            'input, textarea, select, [contenteditable], [role="combobox"], [role="listbox"], [role="menu"], [role="slider"], [role="spinbutton"]'
-          )) return
-          const step = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1
-            : event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : 0
+          if (
+            event.defaultPrevented ||
+            busy ||
+            !detail ||
+            event.altKey ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.shiftKey
+          )
+            return
+          if (
+            event.target instanceof Element &&
+            event.target.closest(
+              'input, textarea, select, [contenteditable], [role="combobox"], [role="listbox"], [role="menu"], [role="slider"], [role="spinbutton"]'
+            )
+          )
+            return
+          const step =
+            event.key === 'ArrowLeft' || event.key === 'ArrowUp'
+              ? -1
+              : event.key === 'ArrowRight' || event.key === 'ArrowDown'
+                ? 1
+                : 0
           if (!step) return
           event.preventDefault()
           const next = detail.pages[selectedPageIndex + step]
@@ -1613,12 +1729,7 @@ const MergePdfPage = () => {
               ? `Page ${selectedPage.SORT_ORDER} · ${documentsById.get(selectedPage.DOCUMENT_ID)?.ORIGINAL_FILE_NAME ?? ''}`
               : 'Page preview'}
           </Typography>
-          <DialogCloseButton
-            onClick={closePagePreview}
-            disabled={busy}
-            aria-label='Close page preview'
-            disableRipple
-          >
+          <DialogCloseButton onClick={closePagePreview} disabled={busy} aria-label='Close page preview' disableRipple>
             <i className='tabler-x' />
           </DialogCloseButton>
         </DialogTitle>
@@ -1627,9 +1738,16 @@ const MergePdfPage = () => {
             <Grid container spacing={4}>
               <Grid size={{ xs: 12, md: 1 }}>
                 <Box sx={{ maxHeight: '76vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  {detail.pages.map(page => <PreviewThumbnail key={page.PAGE_ID} jobId={detail.job.JOB_ID} page={page}
-                    localImage={pendingUploads[page.DOCUMENT_ID]?.thumbnails[page.SOURCE_PAGE_NUMBER - 1]}
-                    selected={page.PAGE_ID === selectedPage.PAGE_ID} onClick={() => setSelectedPageId(page.PAGE_ID)} />)}
+                  {detail.pages.map(page => (
+                    <PreviewThumbnail
+                      key={page.PAGE_ID}
+                      jobId={detail.job.JOB_ID}
+                      page={page}
+                      localImage={pendingUploads[page.DOCUMENT_ID]?.thumbnails[page.SOURCE_PAGE_NUMBER - 1]}
+                      selected={page.PAGE_ID === selectedPage.PAGE_ID}
+                      onClick={() => setSelectedPageId(page.PAGE_ID)}
+                    />
+                  ))}
                 </Box>
               </Grid>
               <Grid size={{ xs: 12, md: 8 }}>
@@ -1654,38 +1772,68 @@ const MergePdfPage = () => {
                     annotations={selectedPage.EDITOR_ANNOTATIONS ?? []}
                     coverClipboard={coverClipboard}
                     onAnnotationBusyChange={setBusy}
-                    onAnnotationsChange={busy ? undefined : annotations => {
-                      void changeDraft(current => ({ ...current, pages: current.pages.map(page =>
-                        page.PAGE_ID === selectedPage.PAGE_ID ? { ...page, EDITOR_ANNOTATIONS: annotations } : page
-                      ) }))
-                    }}
+                    onAnnotationsChange={
+                      busy
+                        ? undefined
+                        : annotations => {
+                            void changeDraft(current => ({
+                              ...current,
+                              pages: current.pages.map(page =>
+                                page.PAGE_ID === selectedPage.PAGE_ID
+                                  ? { ...page, EDITOR_ANNOTATIONS: annotations }
+                                  : page
+                              )
+                            }))
+                          }
+                    }
                     visualDeskew={validDeskew ? deskewAngle - savedDeskew : 0}
-                    stamp={!isGeneral && selectedPageIndex === 0 ? {
-                      name: detail.job.JOB_CODE,
-                      coordinates: jobStampCoordinates(detail.job),
-                      fontSize: detail.job.STAMP_FONT_SIZE ?? DEFAULT_STAMP_FONT_SIZE,
-                      style: detail.job.STAMP_STYLE ?? undefined
-                    } : undefined}
-                    onStampStyleChange={busy ? undefined : fields => {
-                      void changeDraft(current => ({
-                        ...current,
-                        job: { ...current.job, STAMP_STYLE: { ...current.job.STAMP_STYLE, ...fields } }
-                      }))
-                    }}
-                    onStampSizeChange={busy ? undefined : (fontSize, coordinates) => {
-                      void changeDraft(current => ({ ...current, job: {
-                        ...current.job, STAMP_FONT_SIZE: fontSize,
-                        ...(coordinates ? { STAMP_X: coordinates.x, STAMP_Y: coordinates.y } : {})
-                      } }))
-                    }}
-                    onStampMove={busy ? undefined : coordinates => {
-                      void changeDraft(current => ({ ...current, job: { ...current.job, STAMP_X: coordinates.x, STAMP_Y: coordinates.y } }))
-                    }}
+                    stamp={
+                      !isGeneral && selectedPageIndex === 0
+                        ? {
+                            name: isExport ? (detail.job.EXPORT_INDEX ?? detail.job.JOB_TITLE) : detail.job.JOB_CODE,
+                            coordinates: jobStampCoordinates(detail.job),
+                            fontSize: detail.job.STAMP_FONT_SIZE ?? DEFAULT_STAMP_FONT_SIZE,
+                            style: detail.job.STAMP_STYLE ?? undefined
+                          }
+                        : undefined
+                    }
+                    onStampStyleChange={
+                      busy
+                        ? undefined
+                        : fields => {
+                            void changeDraft(current => ({
+                              ...current,
+                              job: { ...current.job, STAMP_STYLE: { ...current.job.STAMP_STYLE, ...fields } }
+                            }))
+                          }
+                    }
+                    onStampSizeChange={
+                      busy
+                        ? undefined
+                        : (fontSize, coordinates) => {
+                            void changeDraft(current => ({
+                              ...current,
+                              job: {
+                                ...current.job,
+                                STAMP_FONT_SIZE: fontSize,
+                                ...(coordinates ? { STAMP_X: coordinates.x, STAMP_Y: coordinates.y } : {})
+                              }
+                            }))
+                          }
+                    }
+                    onStampMove={
+                      busy
+                        ? undefined
+                        : coordinates => {
+                            void changeDraft(current => ({
+                              ...current,
+                              job: { ...current.job, STAMP_X: coordinates.x, STAMP_Y: coordinates.y }
+                            }))
+                          }
+                    }
                   />
                 ) : (
-                  <Box
-                    sx={{ height: '76vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                  >
+                  <Box sx={{ height: '76vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <CircularProgress aria-label='Loading page preview' />
                   </Box>
                 )}
@@ -1694,59 +1842,63 @@ const MergePdfPage = () => {
                 <Stack spacing={3} sx={{ maxHeight: '76vh', overflowY: 'auto', pr: 1 }}>
                   <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1.5, p: 3 }}>
                     <Stack spacing={3}>
-                      <Typography variant='subtitle1' fontWeight={600}>Page details</Typography>
-                  <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: 2 }}>
-                    <CustomTextField
-                      fullWidth
-                      type='number'
-                      label={`Move to position (1–${detail.pages.length})`}
-                      placeholder='Enter ...'
-                      value={movePosition}
-                      onChange={event => setMovePosition(event.target.value)}
-                      inputProps={{ min: 1, max: detail.pages.length }}
-                    />
-                    <Button
-                      variant='contained'
-                      disabled={
-                        busy ||
-                        !Number.isInteger(Number(movePosition)) ||
-                        Number(movePosition) < 1 ||
-                        Number(movePosition) > detail.pages.length
-                      }
-                      onClick={movePage}
-                    >
-                      Move
-                    </Button>
-                  </Box>
-                  <Typography variant='body2' color='text.secondary'>
-                    Source page {selectedPage.SOURCE_PAGE_NUMBER} · Rotation {selectedPage.ROTATION_DEGREES}°
-                  </Typography>
-                  {(isGeneral || selectedPage.CATEGORY_ID === 10) && (
-                    <CustomTextField
-                      label='Page description (optional)'
-                      fullWidth
-                      multiline
-                      minRows={3}
-                      maxRows={6}
-                      value={selectedPage.DESCRIPTION ?? ''}
-                      disabled={busy}
-                      inputProps={{ maxLength: 1000 }}
-                      onChange={event => {
-                        const value = event.target.value
-                        void changeDraft(current => ({
-                          ...current,
-                          pages: current.pages.map(page =>
-                            page.PAGE_ID === selectedPage.PAGE_ID ? { ...page, DESCRIPTION: value || null } : page
-                          )
-                        }))
-                      }}
-                    />
-                  )}
+                      <Typography variant='subtitle1' fontWeight={600}>
+                        Page details
+                      </Typography>
+                      <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: 2 }}>
+                        <CustomTextField
+                          fullWidth
+                          type='number'
+                          label={`Move to position (1–${detail.pages.length})`}
+                          placeholder='Enter ...'
+                          value={movePosition}
+                          onChange={event => setMovePosition(event.target.value)}
+                          inputProps={{ min: 1, max: detail.pages.length }}
+                        />
+                        <Button
+                          variant='contained'
+                          disabled={
+                            busy ||
+                            !Number.isInteger(Number(movePosition)) ||
+                            Number(movePosition) < 1 ||
+                            Number(movePosition) > detail.pages.length
+                          }
+                          onClick={movePage}
+                        >
+                          Move
+                        </Button>
+                      </Box>
+                      <Typography variant='body2' color='text.secondary'>
+                        Source page {selectedPage.SOURCE_PAGE_NUMBER} · Rotation {selectedPage.ROTATION_DEGREES}°
+                      </Typography>
+                      {(isGeneral || selectedPage.CATEGORY_ID === 10) && (
+                        <CustomTextField
+                          label='Page description (optional)'
+                          fullWidth
+                          multiline
+                          minRows={3}
+                          maxRows={6}
+                          value={selectedPage.DESCRIPTION ?? ''}
+                          disabled={busy}
+                          inputProps={{ maxLength: 1000 }}
+                          onChange={event => {
+                            const value = event.target.value
+                            void changeDraft(current => ({
+                              ...current,
+                              pages: current.pages.map(page =>
+                                page.PAGE_ID === selectedPage.PAGE_ID ? { ...page, DESCRIPTION: value || null } : page
+                              )
+                            }))
+                          }}
+                        />
+                      )}
                     </Stack>
                   </Box>
                   <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1.5, p: 3 }}>
                     <Stack spacing={3}>
-                      <Typography variant='subtitle1' fontWeight={600}>Adjust page</Typography>
+                      <Typography variant='subtitle1' fontWeight={600}>
+                        Adjust page
+                      </Typography>
                       <CustomTextField
                         fullWidth
                         type='number'
@@ -1765,24 +1917,24 @@ const MergePdfPage = () => {
                         helperText='-15 to 15 degrees · positive rotates left'
                         inputProps={{ min: -15, max: 15, step: 0.1 }}
                       />
-                  <Stack direction='row' spacing={2}>
-                    <Button
-                      variant='outlined'
-                      sx={{ flex: 1 }}
-                      disabled={busy}
-                      onClick={() => void rotatePage(selectedPage.PAGE_ID, 270)}
-                    >
-                      Rotate left
-                    </Button>
-                    <Button
-                      variant='outlined'
-                      sx={{ flex: 1 }}
-                      disabled={busy}
-                      onClick={() => void rotatePage(selectedPage.PAGE_ID, 90)}
-                    >
-                      Rotate right
-                    </Button>
-                  </Stack>
+                      <Stack direction='row' spacing={2}>
+                        <Button
+                          variant='outlined'
+                          sx={{ flex: 1 }}
+                          disabled={busy}
+                          onClick={() => void rotatePage(selectedPage.PAGE_ID, 270)}
+                        >
+                          Rotate left
+                        </Button>
+                        <Button
+                          variant='outlined'
+                          sx={{ flex: 1 }}
+                          disabled={busy}
+                          onClick={() => void rotatePage(selectedPage.PAGE_ID, 90)}
+                        >
+                          Rotate right
+                        </Button>
+                      </Stack>
                     </Stack>
                   </Box>
                   <Stack direction='row' alignItems='center' sx={{ flexWrap: 'wrap', gap: 1 }}>
@@ -1807,31 +1959,37 @@ const MergePdfPage = () => {
                     </Button>
                   </Stack>
                   {!isGeneral && (
-                  <SelectCustom
-                    inputId='merge-pdf-page-type'
-                    name='merge-pdf-page-type'
-                    label='Page document type'
-                    placeholder='Select ...'
-                    classNamePrefix='select'
-                    menuPlacement='auto'
-                    options={categoryOptions}
-                    value={
-                      selectedPage.CLASSIFICATION_SOURCE === 'UNKNOWN'
-                        ? null
-                        : categoryOption(selectedPage.CATEGORY_ID)
-                    }
-                    isDisabled={busy || !categories}
-                    onChange={option => {
-                      if (option) void changePageCategory(selectedPage.PAGE_ID, option.value)
-                    }}
-                  />
+                    <SelectCustom
+                      inputId='merge-pdf-page-type'
+                      name='merge-pdf-page-type'
+                      label='Page document type'
+                      placeholder='Select ...'
+                      classNamePrefix='select'
+                      menuPlacement='auto'
+                      options={categoryOptions}
+                      value={
+                        selectedPage.CLASSIFICATION_SOURCE === 'UNKNOWN'
+                          ? null
+                          : categoryOption(selectedPage.CATEGORY_ID)
+                      }
+                      isDisabled={busy || !categories}
+                      onChange={option => {
+                        if (option) void changePageCategory(selectedPage.PAGE_ID, option.value)
+                      }}
+                    />
                   )}
                   <Stack direction='row' spacing={1} alignItems='center' aria-label='Page navigation'>
                     <Tooltip title='First page'>
-                      <span><IconButton color='primary' aria-label='First page' disabled={busy || selectedPageIndex <= 0}
-                        onClick={() => setSelectedPageId(detail.pages[0].PAGE_ID)}>
-                        <i className='tabler-chevrons-left' />
-                      </IconButton></span>
+                      <span>
+                        <IconButton
+                          color='primary'
+                          aria-label='First page'
+                          disabled={busy || selectedPageIndex <= 0}
+                          onClick={() => setSelectedPageId(detail.pages[0].PAGE_ID)}
+                        >
+                          <i className='tabler-chevrons-left' />
+                        </IconButton>
+                      </span>
                     </Tooltip>
                     <Button
                       variant='contained'
@@ -1850,10 +2008,16 @@ const MergePdfPage = () => {
                       Next
                     </Button>
                     <Tooltip title='Last page'>
-                      <span><IconButton color='primary' aria-label='Last page' disabled={busy || selectedPageIndex >= detail.pages.length - 1}
-                        onClick={() => setSelectedPageId(detail.pages[detail.pages.length - 1].PAGE_ID)}>
-                        <i className='tabler-chevrons-right' />
-                      </IconButton></span>
+                      <span>
+                        <IconButton
+                          color='primary'
+                          aria-label='Last page'
+                          disabled={busy || selectedPageIndex >= detail.pages.length - 1}
+                          onClick={() => setSelectedPageId(detail.pages[detail.pages.length - 1].PAGE_ID)}
+                        >
+                          <i className='tabler-chevrons-right' />
+                        </IconButton>
+                      </span>
                     </Tooltip>
                   </Stack>
                 </Stack>
@@ -1875,9 +2039,7 @@ const MergePdfPage = () => {
         isDelete={confirmAction?.kind !== 'complete'}
         confirmDisabled={confirmAction?.kind === 'complete' && !canComplete}
         title={confirmAction?.kind === 'complete' ? saveLabel : 'Remove document'}
-        confirmLabel={
-          confirmAction?.kind === 'complete' ? saveLabel : 'Remove'
-        }
+        confirmLabel={confirmAction?.kind === 'complete' ? saveLabel : 'Remove'}
       />
     </Grid>
   )

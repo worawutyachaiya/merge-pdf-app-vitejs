@@ -51,7 +51,7 @@ const MergePdfDashboardStatusModal = ({
   onOpen,
   onClose
 }: Props) => {
-  const { MENU_NAME, isGeneral } = useDocumentWorkflow()
+  const { MENU_NAME, isExport, isGeneral } = useDocumentWorkflow()
   const { data, isLoading, isError } = useMergePdfDashboardStatusJobs(
     from,
     to,
@@ -89,7 +89,7 @@ const MergePdfDashboardStatusModal = ({
     >
       <DialogTitle>
         <Typography variant='h5' component='span' color='primary'>
-          {isGeneral ? MENU_NAME : `${MENU_NAME} Document Numbers`} |
+          {MENU_NAME} |
         </Typography>
         <Typography variant='h5' component='span'>
           {' '}
@@ -124,6 +124,11 @@ const MergePdfDashboardStatusModal = ({
                   <Typography variant='body2' fontWeight={600} noWrap>
                     {job.JOB_TITLE}
                   </Typography>
+                  {isExport && (
+                    <Typography variant='caption' color='text.secondary'>
+                      {job.EXPORT_HAWB} · {job.EXPORT_INVOICE}
+                    </Typography>
+                  )}
                   <Typography variant='caption' color='text.secondary'>
                     {dayjs(job.CREATE_DATE).format('DD-MMM-YYYY HH:mm')} · {job.DOCUMENT_COUNT} source files
                   </Typography>

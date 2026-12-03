@@ -21,6 +21,7 @@ import StyledVerticalNavExpandIcon from '@menu/styles/vertical/StyledVerticalNav
 import menuItemStyles from '@core/styles/vertical/menuItemStyles'
 import menuSectionStyles from '@core/styles/vertical/menuSectionStyles'
 import menuData from '@_workspace/navigation/verticalMenuData'
+import { filterMenuByPermission } from '@_workspace/navigation/filterMenuByPermission'
 import { useUserGroupStore } from '@/libs/zustand/stores/useUserGroupStore'
 import { useGetMenuMergeUserGroupByUserNameAndApplicationId } from '@/libs/react-query/hooks/security-center-system/useGetMenu'
 import type { getDictionary } from '@/utils/getDictionary'
@@ -68,15 +69,7 @@ const VerticalMenu = ({ dictionary, scrollMenu }: Props) => {
 
   const { data } = useGetMenuMergeUserGroupByUserNameAndApplicationId(getUrlParamSearch(selectedGroup), true)
   const permissions = data?.data?.ResultOnDb ?? []
-  const menu = menuData(dictionary).filter(
-    item =>
-      'id' in item &&
-      typeof item.id === 'number' &&
-      permissions.some(
-        permission =>
-          Number(permission.id) === item.id || permission.children?.some(child => Number(child.id) === item.id)
-      )
-  )
+  const menu = filterMenuByPermission(menuData(dictionary), permissions)
 
   return (
     /* Custom scrollbar instead of browser scroll, remove if you want browser scroll only */

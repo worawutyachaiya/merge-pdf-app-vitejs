@@ -35,7 +35,7 @@ import { useCheckPermission } from '@/_template/CheckPermission'
 import { useDocumentOrder, useSaveDocumentOrder } from '@/_workspace/react-query/hooks/useSettings'
 import type { DocumentOrderCategory } from '@/_workspace/types/settings/Settings'
 import { ToastMessageError, ToastMessageSuccess } from '@/components/ToastMessage'
-import { MENU_ID } from './env'
+import { useDocumentWorkflow } from '../merge-pdf/DocumentWorkflowContext'
 
 const saveErrorMessage = (error: Error) => {
   if (error instanceof AxiosError && typeof error.response?.data?.Message === 'string')
@@ -104,7 +104,12 @@ const SortableCategory = ({
         sx={{ flex: 1, minWidth: 0 }}
       />
       {category.CATEGORY_ID !== 10 && (
-        <IconButton disabled={disabled} color='error' aria-label={`Remove ${category.CATEGORY_NAME || 'new document type'}`} onClick={onRemove}>
+        <IconButton
+          disabled={disabled}
+          color='error'
+          aria-label={`Remove ${category.CATEGORY_NAME || 'new document type'}`}
+          onClick={onRemove}
+        >
           <i className='tabler-trash' />
         </IconButton>
       )}
@@ -129,12 +134,16 @@ const DocumentOrderForm = ({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   )
   const checkPermission = useCheckPermission()
+  const { settingsMenuId: MENU_ID } = useDocumentWorkflow()
   const canUpdate = Boolean(checkPermission(Number(import.meta.env.VITE_APPLICATION_ID), MENU_ID, 'IS_UPDATE', false))
-  const changed = order.length !== initialOrder.length || order.some((item, index) =>
-    item.CATEGORY_ID !== initialOrder[index]?.CATEGORY_ID ||
-    item.CATEGORY_NAME.trim() !== initialOrder[index]?.CATEGORY_NAME ||
-    item.IS_ENABLED !== initialOrder[index]?.IS_ENABLED
-  )
+  const changed =
+    order.length !== initialOrder.length ||
+    order.some(
+      (item, index) =>
+        item.CATEGORY_ID !== initialOrder[index]?.CATEGORY_ID ||
+        item.CATEGORY_NAME.trim() !== initialOrder[index]?.CATEGORY_NAME ||
+        item.IS_ENABLED !== initialOrder[index]?.IS_ENABLED
+    )
   const names = enabled.map(item => item.CATEGORY_NAME.trim().toLowerCase())
   const invalidNames = names.some(name => !name) || new Set(names).size !== names.length
   const mutation = useSaveDocumentOrder(
@@ -146,18 +155,21 @@ const DocumentOrderForm = ({
   )
   const disabled = !canUpdate || mutation.isPending
   const editCategory = (id: number, fields: Partial<DocumentOrderCategory>) =>
-    setOrder(current => current.map(item => item.CATEGORY_ID === id ? { ...item, ...fields } : item))
+    setOrder(current => current.map(item => (item.CATEGORY_ID === id ? { ...item, ...fields } : item)))
 
   const addCategory = () => {
     const id = nextTemporaryId.current--
-    setOrder(current => [...current, {
-      CATEGORY_ID: id,
-      CATEGORY_NAME: '',
-      SORT_ORDER: 0,
-      REVISION_NO: 0,
-      IS_ENABLED: 1,
-      REQUIRED_FOR_COMPLETE: 0
-    }])
+    setOrder(current => [
+      ...current,
+      {
+        CATEGORY_ID: id,
+        CATEGORY_NAME: '',
+        SORT_ORDER: 0,
+        REVISION_NO: 0,
+        IS_ENABLED: 1,
+        REQUIRED_FOR_COMPLETE: 0
+      }
+    ])
   }
 
   const move = ({ active, over }: DragEndEvent) => {
@@ -203,11 +215,13 @@ const DocumentOrderForm = ({
                 onRemove={() => {
                   if (category.CATEGORY_ID < 0)
                     setOrder(current => current.filter(item => item.CATEGORY_ID !== category.CATEGORY_ID))
-                  else editCategory(category.CATEGORY_ID, {
-                    IS_ENABLED: 0,
-                    CATEGORY_NAME: category.CATEGORY_NAME.trim() ||
-                      initialOrder.find(item => item.CATEGORY_ID === category.CATEGORY_ID)!.CATEGORY_NAME
-                  })
+                  else
+                    editCategory(category.CATEGORY_ID, {
+                      IS_ENABLED: 0,
+                      CATEGORY_NAME:
+                        category.CATEGORY_NAME.trim() ||
+                        initialOrder.find(item => item.CATEGORY_ID === category.CATEGORY_ID)!.CATEGORY_NAME
+                    })
                 }}
               />
             ))}
@@ -225,7 +239,11 @@ const DocumentOrderForm = ({
           {removed.map(category => (
             <Stack key={category.CATEGORY_ID} direction='row' spacing={2} alignItems='center'>
               <Typography variant='body2'>{category.CATEGORY_NAME}</Typography>
-              <Button size='small' disabled={disabled} onClick={() => editCategory(category.CATEGORY_ID, { IS_ENABLED: 1 })}>
+              <Button
+                size='small'
+                disabled={disabled}
+                onClick={() => editCategory(category.CATEGORY_ID, { IS_ENABLED: 1 })}
+              >
                 Restore
               </Button>
             </Stack>
@@ -243,13 +261,15 @@ const DocumentOrderForm = ({
           }
           onClick={() => {
             if (!checkPermission(Number(import.meta.env.VITE_APPLICATION_ID), MENU_ID, 'IS_UPDATE')) return
-            mutation.mutate(order.map(item => ({
-              ...(item.CATEGORY_ID < 0
-                ? { categoryId: null }
-                : { categoryId: item.CATEGORY_ID, revisionNo: item.REVISION_NO }),
-              name: item.CATEGORY_NAME.trim(),
-              enabled: item.IS_ENABLED === 1
-            })))
+            mutation.mutate(
+              order.map(item => ({
+                ...(item.CATEGORY_ID < 0
+                  ? { categoryId: null }
+                  : { categoryId: item.CATEGORY_ID, revisionNo: item.REVISION_NO }),
+                name: item.CATEGORY_NAME.trim(),
+                enabled: item.IS_ENABLED === 1
+              }))
+            )
           }}
         >
           {mutation.isPending ? 'Saving...' : 'Save'}
@@ -268,13 +288,14 @@ const DocumentOrderForm = ({
 }
 
 const DocumentOrderSettings = () => {
+  const { settingsQueryKey } = useDocumentWorkflow()
   const query = useDocumentOrder()
   const order = query.data?.data.Status ? query.data.data.ResultOnDb : undefined
   return (
     <Card>
       <CardHeader
         title='Document order'
-        subheader='Manage the document types and order used in Combination.'
+        subheader='Manage the document types and their order.'
         titleTypographyProps={{ variant: 'h5' }}
       />
       <CardContent>
@@ -282,7 +303,7 @@ const DocumentOrderSettings = () => {
           <CircularProgress size={24} />
         ) : !query.isError && order?.length ? (
           <DocumentOrderForm
-            key={order.map(item => `${item.CATEGORY_ID}:${item.REVISION_NO}`).join(',')}
+            key={`${settingsQueryKey}:${order.map(item => `${item.CATEGORY_ID}:${item.REVISION_NO}`).join(',')}`}
             initialOrder={order}
             onReload={() => void query.refetch()}
           />

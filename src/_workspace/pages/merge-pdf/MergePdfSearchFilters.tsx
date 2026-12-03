@@ -31,7 +31,7 @@ interface Props {
 }
 
 const MergePdfSearchFilters = ({ onSearch }: Props) => {
-  const { isGeneral } = useDocumentWorkflow()
+  const { isGeneral, isExport } = useDocumentWorkflow()
   const [collapse, setCollapse] = useState(false)
   const { control, getValues, handleSubmit, setValue } = useFormContext<MergePdfListValues>()
   const { setIsEnableFetching, setPagination } = useDxContext()
@@ -90,29 +90,31 @@ const MergePdfSearchFilters = ({ onSearch }: Props) => {
                   <CustomTextField
                     {...field}
                     fullWidth
-                    label='Document Name'
+                    label={isExport ? 'Index or Invoice' : 'Document Name'}
                     placeholder='Enter ...'
                     autoComplete='off'
                   />
                 )}
               />
             </Grid>
-            {!isGeneral && (            <Grid size={{ xs: 12, sm: 3 }}>
-              <Controller
-                name='searchFilters.hawb'
-                control={control}
-                render={({ field }) => (
-                  <CustomTextField
-                    {...field}
-                    fullWidth
-                    label='HAWB'
-                    placeholder='Enter ...'
-                    autoComplete='off'
-                    inputProps={{ maxLength: 1000 }}
-                  />
-                )}
-              />
-            </Grid>)}
+            {!isGeneral && (
+              <Grid size={{ xs: 12, sm: 3 }}>
+                <Controller
+                  name='searchFilters.hawb'
+                  control={control}
+                  render={({ field }) => (
+                    <CustomTextField
+                      {...field}
+                      fullWidth
+                      label='HAWB'
+                      placeholder='Enter ...'
+                      autoComplete='off'
+                      inputProps={{ maxLength: 1000 }}
+                    />
+                  )}
+                />
+              </Grid>
+            )}
             <Grid size={{ xs: 12, sm: 3 }}>
               <Controller
                 name='searchFilters.status'
