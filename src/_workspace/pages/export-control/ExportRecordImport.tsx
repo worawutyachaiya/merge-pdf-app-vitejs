@@ -129,16 +129,27 @@ export default function ExportRecordImport() {
         onClose={(_, reason) => {
           if (reason !== 'backdropClick') close()
         }}
+        sx={{
+          '& .MuiDialog-paper': { overflow: 'visible' },
+          '& .MuiDialog-container': { justifyContent: 'center', alignItems: 'flex-start' }
+        }}
+        PaperProps={{ sx: { top: 30, m: 0, maxHeight: 'calc(100dvh - 60px)' } }}
       >
         <DialogTitle>
-          Import Export Record
-          <DialogCloseButton aria-label='Close Export Record import' disabled={busy} onClick={close}>
+          <Typography variant='h5' component='span'>
+            Import Export Record
+          </Typography>
+          <DialogCloseButton aria-label='Close Export Record import' disabled={busy} onClick={close} disableRipple>
             <i className='tabler-x' />
           </DialogCloseButton>
         </DialogTitle>
-        <DialogContent>
-          <Stack spacing={3}>
+        <DialogContent sx={{ overflowX: 'hidden' }}>
+          <Stack spacing={3} sx={{ minWidth: 0 }}>
             <Typography>Reserve a draft for each index + HAWB + Invoice. Add PDFs to these drafts later.</Typography>
+            <Typography variant='body2' color='text.secondary'>
+              Index format: EYY-MM + No. Year and month come from Ship Date in the workbook. For example, January 2026 /
+              No. 1 = E26-011; December 2026 / No. 879 = E26-12879.
+            </Typography>
             <Box>
               <Button variant='outlined' disabled={busy || !!result} onClick={() => input.current?.click()}>
                 {busy ? 'Processing workbook…' : 'Select .xlsx workbook'}
@@ -152,7 +163,7 @@ export default function ExportRecordImport() {
                 onChange={event => void selectFile(event.target.files?.[0])}
               />
               {file && (
-                <Typography variant='body2' sx={{ mt: 1 }}>
+                <Typography variant='body2' sx={{ mt: 1, overflowWrap: 'anywhere' }}>
                   {file.name}
                 </Typography>
               )}
@@ -168,8 +179,8 @@ export default function ExportRecordImport() {
               preview && (
                 <>
                   <Alert severity={preview.issues.length ? 'error' : 'info'}>
-                    {preview.draftCount} draft identities from {preview.rowCount} source rows. The index uses the
-                    shipment year/month and No. Existing identities will not be duplicated.
+                    {preview.draftCount} draft identities from {preview.rowCount} source rows. Check Ship Date and No.
+                    against each reserved index below. Existing identities will not be duplicated.
                   </Alert>
                   {preview.issues.length > 0 && (
                     <Alert severity='error'>
@@ -195,10 +206,15 @@ export default function ExportRecordImport() {
                     Completed and cancelled documents stay unchanged. PDF edits in existing drafts are preserved.
                   </Typography>
                   <TableContainer sx={{ maxHeight: 440 }}>
-                    <Table size='small' stickyHeader aria-label='Export Record drafts to reserve'>
+                    <Table
+                      size='small'
+                      stickyHeader
+                      aria-label='Export Record drafts to reserve'
+                      sx={{ minWidth: 800 }}
+                    >
                       <TableHead>
                         <TableRow>
-                          {['Index', 'HAWB', 'Invoice', 'Source row', 'Rows'].map(label => (
+                          {['Index', 'Ship Date', 'No.', 'HAWB', 'Invoice', 'Source row', 'Rows'].map(label => (
                             <TableCell key={label}>{label}</TableCell>
                           ))}
                         </TableRow>
@@ -207,6 +223,8 @@ export default function ExportRecordImport() {
                         {preview.drafts.slice(page * pageSize, (page + 1) * pageSize).map((draft, index) => (
                           <TableRow key={index}>
                             <TableCell>{draft.index}</TableCell>
+                            <TableCell sx={{ whiteSpace: 'nowrap' }}>{draft.shipDate ?? '-'}</TableCell>
+                            <TableCell>{draft.number ?? '-'}</TableCell>
                             <TableCell>{draft.hawb}</TableCell>
                             <TableCell>{draft.invoice}</TableCell>
                             <TableCell>{draft.firstRow}</TableCell>
@@ -222,6 +240,10 @@ export default function ExportRecordImport() {
                     page={page}
                     rowsPerPage={pageSize}
                     rowsPerPageOptions={[10, 25, 50]}
+                    sx={{
+                      '& .MuiTablePagination-toolbar': { flexWrap: 'wrap', justifyContent: 'flex-end', px: 0 },
+                      '& .MuiTablePagination-spacer': { display: 'none' }
+                    }}
                     onPageChange={(_, next) => setPage(next)}
                     onRowsPerPageChange={event => {
                       setPageSize(Number(event.target.value))

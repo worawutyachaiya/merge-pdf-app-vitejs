@@ -30,7 +30,15 @@ export interface ExportRecordPreview {
   draftCount: number
   rowCount: number
   issues: { rowNumber: number; message: string }[]
-  drafts: { index: string; hawb: string; invoice: string; rowCount: number; firstRow: number }[]
+  drafts: {
+    index: string
+    number: string
+    shipDate: string
+    hawb: string
+    invoice: string
+    rowCount: number
+    firstRow: number
+  }[]
 }
 
 export interface ExportRecordImportResult {
