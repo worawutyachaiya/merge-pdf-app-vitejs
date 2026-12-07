@@ -22,7 +22,7 @@ import { useDocumentWorkflow } from './DocumentWorkflowContext'
 
 interface Props {
   onOpen: (jobId: number) => void
-  onAdd: (month: string) => void
+  onAdd: (month: string, jobCode?: string) => Promise<boolean>
   creatingDraft: boolean
   refreshVersion: number
 }

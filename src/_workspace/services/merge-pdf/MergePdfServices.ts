@@ -141,10 +141,10 @@ export const createMergePdfServices = (root: string) =>
       })
     }
 
-    static nextCode(month?: string) {
+    static nextCode(month?: string, preferLatest = false) {
       return axiosRequest<ResultDataResponseI<{ code: string }>>({
         url: `${root}/jobs/next-code`,
-        data: { month },
+        data: { month, preferLatest },
         method: 'POST'
       })
     }

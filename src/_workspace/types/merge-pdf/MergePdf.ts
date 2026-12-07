@@ -93,6 +93,7 @@ export interface MergePdfDetail {
 
 export interface MergePdfForm {
   month?: string
+  jobCode?: string
   title: string
   reference: string | null
 }

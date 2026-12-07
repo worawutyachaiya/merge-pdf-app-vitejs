@@ -35,7 +35,7 @@ import { useUpdateEffect } from 'react-use'
 import { useCheckPermission } from '@/_template/CheckPermission'
 import { useDxContext } from '@/_template/DxContextProvider'
 import { DxMRTTable } from '@/_template/DxMRTTable'
-import { useMergePdfActions, useMergePdfJobs } from '@/_workspace/react-query/hooks/useMergePdf'
+import { useMergePdfActions, useMergePdfJobs, useMergePdfNextCode } from '@/_workspace/react-query/hooks/useMergePdf'
 import { useDocumentOrder } from '@/_workspace/react-query/hooks/useSettings'
 import type { MergePdfJob } from '@/_workspace/types/merge-pdf/MergePdf'
 import DialogCloseButton from '@/components/dialogs/DialogCloseButton'
@@ -59,9 +59,29 @@ import ExportRecordImport from '../export-control/ExportRecordImport'
 
 interface Props {
   onOpen: (jobId: number) => void
-  onAdd: (month: string) => void
+  onAdd: (month: string, jobCode?: string) => Promise<boolean>
   creatingDraft: boolean
   refreshVersion: number
+}
+
+const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/
+
+const parseDocumentNumber = (value: string, defaultMonth: string) => {
+  const input = value.trim().toUpperCase()
+  const year = defaultMonth.slice(2, 4)
+  const code = /^\d{1,3}$/.test(input)
+    ? `I${year}-${defaultMonth.slice(5, 7)}${input.padStart(2, '0')}`
+    : /^\d{4,12}$/.test(input)
+      ? `I${year}-${input}`
+      : input
+  const match = /^I(\d{2})-(\d{2})(\d{2,10})$/.exec(code)
+  if (!match) return null
+  const number = Number(match[3])
+  if (number > 4_294_967_294) return null
+  return {
+    code: `I${match[1]}-${match[2]}${String(number).padStart(2, '0')}`,
+    month: /^(0[1-9]|1[0-2])$/.test(match[2]) ? `${defaultMonth.slice(0, 2)}${match[1]}-${match[2]}` : defaultMonth
+  }
 }
 
 const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: Props) => {
@@ -79,9 +99,22 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
     () => (isGeneral ? [] : documentStatusColumns(settings?.data.Status ? settings.data.ResultOnDb : [])),
     [settings, isGeneral]
   )
-  const [documentMonth, setDocumentMonth] = useState(() =>
+  const [currentMonth] = useState(() =>
     new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit' }).format(new Date())
   )
+  const [chosenMonth, setChosenMonth] = useState<string>()
+  const [manualCode, setManualCode] = useState<string | null>(null)
+  const nextCode = useMergePdfNextCode(
+    !isGeneral && !isExport && (chosenMonth === undefined || monthPattern.test(chosenMonth)),
+    chosenMonth,
+    true
+  )
+  const suggestedCode = nextCode.data?.data.Status ? (nextCode.data.data.ResultOnDb[0]?.code ?? '') : ''
+  const monthFromSuggestion = parseDocumentNumber(suggestedCode, currentMonth)?.month
+  const baseMonth = chosenMonth ?? monthFromSuggestion ?? currentMonth
+  const requested = manualCode?.trim() ? parseDocumentNumber(manualCode, baseMonth || currentMonth) : null
+  const documentMonth = requested?.month ?? baseMonth
+  const invalidManualCode = Boolean(manualCode?.trim() && !requested)
   const [openView, setOpenView] = useState(false)
   const [openDelete, setOpenDelete] = useState(false)
   const [restoreJob, setRestoreJob] = useState<MergePdfJob | null>(null)
@@ -376,36 +409,64 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
           titleTypographyProps={{ variant: 'h5' }}
           sx={{ flexWrap: 'wrap', gap: 2, '& .MuiCardHeader-action': { m: 0, alignSelf: 'center' } }}
           action={
-            !isExport ? (
-              <Stack direction='row' spacing={2} alignItems='flex-end'>
+            isExport ? (
+              <ExportRecordImport />
+            ) : (
+              <Stack direction='row' spacing={2} useFlexGap flexWrap='wrap' alignItems='flex-start'>
                 {!isGeneral && (
-                  <CustomTextField
-                    type='month'
-                    label='Document month'
-                    value={documentMonth}
-                    disabled={creatingDraft}
-                    onChange={event => setDocumentMonth(event.target.value)}
-                    slotProps={{ inputLabel: { shrink: true } }}
-                  />
+                  <>
+                    <CustomTextField
+                      type='month'
+                      label='Document month'
+                      value={documentMonth}
+                      disabled={creatingDraft}
+                      onChange={event => {
+                        setChosenMonth(event.target.value)
+                        setManualCode(null)
+                      }}
+                      slotProps={{ inputLabel: { shrink: true } }}
+                    />
+                    <CustomTextField
+                      label='Document number'
+                      value={manualCode ?? suggestedCode}
+                      placeholder={suggestedCode || (nextCode.isFetching ? 'Loading…' : 'IYY-NNNN')}
+                      disabled={creatingDraft}
+                      error={invalidManualCode}
+                      helperText={
+                        invalidManualCode
+                          ? 'Use an IYY-NNNN code or enter the number.'
+                          : nextCode.isError && !requested
+                            ? 'Could not load the next number.'
+                            : undefined
+                      }
+                      onChange={event => setManualCode(event.target.value)}
+                      slotProps={{ htmlInput: { maxLength: 16, spellCheck: false } }}
+                      sx={{ width: 185 }}
+                    />
+                  </>
                 )}
                 <Button
                   variant='contained'
                   startIcon={<AddIcon />}
                   color='success'
                   className='rounded-3xl'
-                  sx={{ whiteSpace: 'nowrap' }}
+                  sx={{ whiteSpace: 'nowrap', mt: isGeneral ? 0 : 5 }}
                   loading={creatingDraft}
-                  disabled={!isGeneral && !/^\d{4}-(0[1-9]|1[0-2])$/.test(documentMonth)}
-                  onClick={() => {
-                    if (checkPermission(Number(import.meta.env.VITE_APPLICATION_ID), MENU_ID, 'IS_CREATE'))
-                      onAdd(documentMonth)
+                  disabled={
+                    !isGeneral &&
+                    (!monthPattern.test(documentMonth) || invalidManualCode || (!requested && !suggestedCode))
+                  }
+                  onClick={async () => {
+                    if (!checkPermission(Number(import.meta.env.VITE_APPLICATION_ID), MENU_ID, 'IS_CREATE')) return
+                    if (await onAdd(documentMonth, isGeneral ? undefined : requested?.code)) {
+                      if (!isGeneral && requested && requested.month !== baseMonth) setChosenMonth(requested.month)
+                      setManualCode(null)
+                    }
                   }}
                 >
                   Add New
                 </Button>
               </Stack>
-            ) : (
-              <ExportRecordImport />
             )
           }
         />
