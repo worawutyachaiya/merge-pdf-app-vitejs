@@ -86,8 +86,6 @@ const errorMessage = (error: unknown): string => {
 
 type Confirmation = { kind: 'complete' } | { kind: 'document'; id: number } | null
 
-const standardImportTypes = [1, 2, 4, 9]
-
 const EntryStatusCheckbox = ({
   source,
   disabled,
@@ -142,6 +140,7 @@ const MergePdfPage = () => {
   const categoryQuery = useDocumentOrder(!isGeneral)
   const categories = isGeneral ? [] : categoryQuery.data?.data.Status ? categoryQuery.data.data.ResultOnDb : undefined
   const enabledCategories = categories?.filter(category => category.IS_ENABLED === 1) ?? []
+  const standardImportTypes = isExport ? enabledCategories.map(category => category.CATEGORY_ID) : [1, 2, 4, 9]
   const categoryNames = new Map(categories?.map(category => [category.CATEGORY_ID, category.CATEGORY_NAME]))
   const categoryPositions = categoryRanks(categories ?? [])
   const [editorMode, setEditorMode] = useState<'Add' | 'Edit' | null>(null)
@@ -1085,7 +1084,9 @@ const MergePdfPage = () => {
                                           )
                                         }
                                       >
-                                        Set first 4 types
+                                        {isExport
+                                          ? `Set first ${standardImportTypes.length} types`
+                                          : 'Set first 4 types'}
                                       </Button>
                                     </span>
                                   </Tooltip>
