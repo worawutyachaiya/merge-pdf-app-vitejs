@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { AxiosError } from 'axios'
 import { useQueryClient } from '@tanstack/react-query'
 import {
@@ -6,26 +6,57 @@ import {
   Box,
   Button,
   Checkbox,
+  Chip,
+  Collapse,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   FormControlLabel,
   Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TablePagination,
-  TableRow,
+  Tooltip,
   Typography
 } from '@mui/material'
+import type { MRT_ColumnDef } from 'material-react-table'
 import { useCheckPermission } from '@/_template/CheckPermission'
 import { useDocumentWorkflow } from '../merge-pdf/DocumentWorkflowContext'
 import type { ExportRecordImportResult, ExportRecordPreview } from '@/_workspace/types/merge-pdf/ExportRecord'
 import DialogCloseButton from '@/components/dialogs/DialogCloseButton'
 import Transition from '@/components/TransitionDialog'
+import ExportRecordIssues from './ExportRecordIssues'
+import ExportRecordTable from './ExportRecordTable'
+
+type Draft = ExportRecordPreview['drafts'][number]
+
+function InvoiceList({ invoices }: { invoices: ExportRecordPreview['drafts'][number]['invoices'] }) {
+  const [expanded, setExpanded] = useState(false)
+  return (
+    <Stack alignItems='flex-start'>
+      <Typography variant='body2' sx={{ overflowWrap: 'anywhere' }}>
+        {invoices[0]?.number}
+      </Typography>
+      {invoices.length > 1 && (
+        <>
+          <Button
+            size='small'
+            onClick={() => setExpanded(value => !value)}
+            aria-expanded={expanded}
+            sx={{ px: 0, minWidth: 0 }}
+          >
+            {expanded ? 'Show less' : `+${invoices.length - 1} more`}
+          </Button>
+          <Collapse in={expanded}>
+            {invoices.slice(1).map(invoice => (
+              <Typography key={invoice.number} variant='body2' sx={{ overflowWrap: 'anywhere' }}>
+                {invoice.number}
+              </Typography>
+            ))}
+          </Collapse>
+        </>
+      )}
+    </Stack>
+  )
+}
 
 const errorMessage = (error: unknown) =>
   error instanceof AxiosError && typeof error.response?.data?.Message === 'string'
@@ -46,17 +77,58 @@ export default function ExportRecordImport() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [updateDrafts, setUpdateDrafts] = useState(false)
-  const [page, setPage] = useState(0)
-  const [pageSize, setPageSize] = useState(25)
+  const [showIssues, setShowIssues] = useState(false)
   const appId = Number(import.meta.env.VITE_APPLICATION_ID)
   const canUpdate = Boolean(checkPermission(appId, MENU_ID, 'IS_UPDATE', false))
+  const hasExistingDrafts = preview?.drafts.some(draft => draft.duplicate && draft.existingStatus === 'DRAFT') ?? false
+  const columns = useMemo<MRT_ColumnDef<Draft>[]>(
+    () => [
+      { accessorKey: 'index', header: 'Index', size: 150 },
+      { accessorKey: 'hawb', header: 'HAWB', size: 200 },
+      {
+        id: 'invoices',
+        header: 'Invoices',
+        size: 280,
+        enableSorting: false,
+        Cell: ({ row }) => <InvoiceList invoices={row.original.invoices} />
+      },
+      { accessorKey: 'invoiceDate', header: 'Inv Date', size: 160 },
+      {
+        id: 'action',
+        header: 'Action',
+        size: 180,
+        enableSorting: false,
+        Cell: ({ row: { original: draft } }) => (
+          <Chip
+            size='small'
+            color={draft.duplicate ? 'default' : 'primary'}
+            variant='outlined'
+            label={
+              !draft.duplicate
+                ? 'Create draft'
+                : draft.existingStatus === 'DRAFT'
+                  ? updateDrafts
+                    ? 'Update draft'
+                    : 'Keep draft'
+                  : draft.existingStatus === 'COMPLETED'
+                    ? 'Skip completed'
+                    : draft.existingStatus === 'CANCELLED'
+                      ? 'Skip cancelled'
+                      : 'Keep existing'
+            }
+          />
+        )
+      }
+    ],
+    [updateDrafts]
+  )
   const reset = () => {
     setFile(null)
     setPreview(null)
     setResult(null)
     setError('')
     setUpdateDrafts(false)
-    setPage(0)
+    setShowIssues(false)
     if (input.current) input.current.value = ''
   }
   const selectFile = async (selected: File | undefined) => {
@@ -133,7 +205,14 @@ export default function ExportRecordImport() {
           '& .MuiDialog-paper': { overflow: 'visible' },
           '& .MuiDialog-container': { justifyContent: 'center', alignItems: 'flex-start' }
         }}
-        PaperProps={{ sx: { top: 30, m: 0, maxHeight: 'calc(100dvh - 60px)' } }}
+        PaperProps={{
+          sx: {
+            top: 30,
+            m: 0,
+            maxHeight: 'calc(100dvh - 60px)',
+            height: preview && !result ? 'min(820px, calc(100dvh - 60px))' : undefined
+          }
+        }}
       >
         <DialogTitle>
           <Typography variant='h5' component='span'>
@@ -143,16 +222,11 @@ export default function ExportRecordImport() {
             <i className='tabler-x' />
           </DialogCloseButton>
         </DialogTitle>
-        <DialogContent sx={{ overflowX: 'hidden' }}>
-          <Stack spacing={3} sx={{ minWidth: 0 }}>
-            <Typography>Reserve a draft for each index + HAWB + Invoice. Add PDFs to these drafts later.</Typography>
-            <Typography variant='body2' color='text.secondary'>
-              Index format: EYY-MM + No. Year and month come from Ship Date in the workbook. For example, January 2026 /
-              No. 1 = E26-011; December 2026 / No. 879 = E26-12879.
-            </Typography>
-            <Box>
+        <DialogContent sx={{ overflowX: 'hidden', minHeight: 0 }}>
+          <Stack spacing={3} sx={{ minWidth: 0, minHeight: 0, height: preview && !result ? '100%' : undefined }}>
+            <Stack direction='row' alignItems='center' useFlexGap flexWrap='wrap' spacing={2} sx={{ flexShrink: 0 }}>
               <Button variant='outlined' disabled={busy || !!result} onClick={() => input.current?.click()}>
-                {busy ? 'Processing workbook…' : 'Select .xlsx workbook'}
+                {busy ? 'Reading file…' : 'Choose Excel'}
               </Button>
               <input
                 ref={input}
@@ -163,94 +237,81 @@ export default function ExportRecordImport() {
                 onChange={event => void selectFile(event.target.files?.[0])}
               />
               {file && (
-                <Typography variant='body2' sx={{ mt: 1, overflowWrap: 'anywhere' }}>
+                <Typography variant='body2' color='text.secondary' sx={{ overflowWrap: 'anywhere' }}>
                   {file.name}
                 </Typography>
               )}
-            </Box>
+            </Stack>
             {error && <Alert severity='error'>{error}</Alert>}
             {result ? (
               <Alert severity='success'>
-                Reserved {result.created} new drafts; updated {result.updated}; unchanged {result.unchanged}. Skipped{' '}
-                {result.existing} existing drafts, {result.completed} completed documents and {result.cancelled}{' '}
-                cancelled documents.
+                Created: {result.created} · Updated: {result.updated} · Skipped:{' '}
+                {result.unchanged + result.existing + result.completed + result.cancelled}
               </Alert>
             ) : (
               preview && (
-                <>
-                  <Alert severity={preview.issues.length ? 'error' : 'info'}>
-                    {preview.draftCount} draft identities from {preview.rowCount} source rows. Check Ship Date and No.
-                    against each reserved index below. Existing identities will not be duplicated.
-                  </Alert>
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3, flex: 1, minHeight: 0 }}>
+                  <Stack direction='row' spacing={2} useFlexGap flexWrap='wrap' sx={{ flexShrink: 0 }}>
+                    <Chip size='small' label={`To create: ${preview.newCount}`} variant='outlined' />
+                    <Chip size='small' label={`Already saved: ${preview.duplicateCount}`} variant='outlined' />
+                  </Stack>
                   {preview.issues.length > 0 && (
-                    <Alert severity='error'>
-                      Correct {preview.issues.length} workbook issues before importing.
-                      {preview.issues.slice(0, 50).map((issue, index) => (
-                        <Typography key={index} variant='body2'>
-                          Row {issue.rowNumber}: {issue.message}
-                        </Typography>
-                      ))}
+                    <Alert
+                      severity='error'
+                      sx={{
+                        flexShrink: 0,
+                        alignItems: 'center',
+                        py: 0.5,
+                        '& .MuiAlert-action': { py: 0, alignItems: 'center' }
+                      }}
+                      action={
+                        <Button
+                          color='inherit'
+                          size='small'
+                          onClick={() => setShowIssues(value => !value)}
+                          aria-pressed={showIssues}
+                          aria-controls='export-record-issues-panel'
+                        >
+                          {showIssues ? 'Back to records' : 'View issues'}
+                        </Button>
+                      }
+                    >
+                      Fix {preview.issues.length} {preview.issues.length === 1 ? 'issue' : 'issues'}
                     </Alert>
                   )}
-                  <FormControlLabel
-                    label='Update details of existing drafts'
-                    control={
-                      <Checkbox
-                        checked={updateDrafts}
-                        disabled={busy || !canUpdate}
-                        onChange={event => setUpdateDrafts(event.target.checked)}
+                  {!showIssues && hasExistingDrafts && canUpdate && (
+                    <Tooltip title='Replace Excel details in saved drafts. PDFs and edits are kept.'>
+                      <FormControlLabel
+                        sx={{ flexShrink: 0, alignSelf: 'flex-start' }}
+                        label='Update saved draft data'
+                        control={
+                          <Checkbox
+                            checked={updateDrafts}
+                            disabled={busy}
+                            onChange={event => setUpdateDrafts(event.target.checked)}
+                          />
+                        }
                       />
-                    }
-                  />
-                  <Typography variant='body2' color='text.secondary'>
-                    Completed and cancelled documents stay unchanged. PDF edits in existing drafts are preserved.
-                  </Typography>
-                  <TableContainer sx={{ maxHeight: 440 }}>
-                    <Table
-                      size='small'
-                      stickyHeader
-                      aria-label='Export Record drafts to reserve'
-                      sx={{ minWidth: 800 }}
+                    </Tooltip>
+                  )}
+                  <Box sx={{ display: showIssues ? 'none' : 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+                    <ExportRecordTable
+                      columns={columns}
+                      data={preview.drafts}
+                      maxHeight='100%'
+                      getRowId={draft => `${draft.index}-${draft.hawb}`}
+                      muiTableProps={{ 'aria-label': 'Export Record drafts to reserve' }}
+                    />
+                  </Box>
+                  {preview.issues.length > 0 && (
+                    <Box
+                      id='export-record-issues-panel'
+                      sx={{ display: showIssues ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0 }}
                     >
-                      <TableHead>
-                        <TableRow>
-                          {['Index', 'Ship Date', 'No.', 'HAWB', 'Invoice', 'Source row', 'Rows'].map(label => (
-                            <TableCell key={label}>{label}</TableCell>
-                          ))}
-                        </TableRow>
-                      </TableHead>
-                      <TableBody>
-                        {preview.drafts.slice(page * pageSize, (page + 1) * pageSize).map((draft, index) => (
-                          <TableRow key={index}>
-                            <TableCell>{draft.index}</TableCell>
-                            <TableCell sx={{ whiteSpace: 'nowrap' }}>{draft.shipDate ?? '-'}</TableCell>
-                            <TableCell>{draft.number ?? '-'}</TableCell>
-                            <TableCell>{draft.hawb}</TableCell>
-                            <TableCell>{draft.invoice}</TableCell>
-                            <TableCell>{draft.firstRow}</TableCell>
-                            <TableCell>{draft.rowCount}</TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </TableContainer>
-                  <TablePagination
-                    component='div'
-                    count={preview.drafts.length}
-                    page={page}
-                    rowsPerPage={pageSize}
-                    rowsPerPageOptions={[10, 25, 50]}
-                    sx={{
-                      '& .MuiTablePagination-toolbar': { flexWrap: 'wrap', justifyContent: 'flex-end', px: 0 },
-                      '& .MuiTablePagination-spacer': { display: 'none' }
-                    }}
-                    onPageChange={(_, next) => setPage(next)}
-                    onRowsPerPageChange={event => {
-                      setPageSize(Number(event.target.value))
-                      setPage(0)
-                    }}
-                  />
-                </>
+                      <ExportRecordIssues issues={preview.issues} />
+                    </Box>
+                  )}
+                </Box>
               )
             )}
           </Stack>
