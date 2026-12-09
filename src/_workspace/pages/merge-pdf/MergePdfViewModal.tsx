@@ -22,7 +22,7 @@ import { documentStatusColumns } from './documentStatus'
 import { useDocumentOrder } from '@/_workspace/react-query/hooks/useSettings'
 
 import { useDocumentWorkflow } from './DocumentWorkflowContext'
-import ExportRecordDetails from '../export-control/ExportRecordDetails'
+import ExportDocumentViewModal from '../export-control/ExportDocumentViewModal'
 
 interface Props {
   open: boolean
@@ -30,15 +30,15 @@ interface Props {
   onClose: () => void
 }
 
-const MergePdfViewModal = ({ open, job, onClose }: Props) => {
-  const { isGeneral, isExport, MENU_NAME } = useDocumentWorkflow()
+const StandardDocumentViewModal = ({ open, job, onClose }: Props) => {
+  const { isGeneral, MENU_NAME } = useDocumentWorkflow()
   const detailQuery = useMergePdfDetail(open ? (job?.JOB_ID ?? null) : null)
   const settings = useDocumentOrder(!isGeneral)
   const categories = documentStatusColumns(settings.data?.data.Status ? settings.data.data.ResultOnDb : [])
   const currentJob = detailQuery.data?.data.ResultOnDb[0]?.job ?? job
   return (
     <Dialog
-      maxWidth={isExport ? 'lg' : 'sm'}
+      maxWidth='sm'
       fullWidth
       open={open}
       TransitionComponent={Transition}
@@ -60,12 +60,7 @@ const MergePdfViewModal = ({ open, job, onClose }: Props) => {
       <DialogContent>
         <Grid container spacing={4}>
           <Grid size={12}>
-            <CustomTextField
-              fullWidth
-              disabled
-              label={isExport ? 'Reserved Index' : 'Document Name'}
-              value={currentJob?.JOB_TITLE ?? ''}
-            />
+            <CustomTextField fullWidth disabled label='Document Name' value={currentJob?.JOB_TITLE ?? ''} />
           </Grid>
           <Grid size={{ xs: 12, sm: 6 }}>
             <CustomTextField
@@ -167,24 +162,6 @@ const MergePdfViewModal = ({ open, job, onClose }: Props) => {
               )}
             </Grid>
           )}
-          {isExport && (
-            <Grid size={12}>
-              {detailQuery.isFetching ? (
-                <CircularProgress size={24} />
-              ) : detailQuery.isError ? (
-                <Alert severity='error' action={<Button onClick={() => void detailQuery.refetch()}>Retry</Button>}>
-                  Unable to load Export Record details.
-                </Alert>
-              ) : detailQuery.data?.data.ResultOnDb[0]?.exportRecord ? (
-                <ExportRecordDetails
-                  key={currentJob?.JOB_ID}
-                  record={detailQuery.data.data.ResultOnDb[0].exportRecord}
-                />
-              ) : (
-                <Alert severity='warning'>No Export Record is linked to this document.</Alert>
-              )}
-            </Grid>
-          )}
         </Grid>
       </DialogContent>
       <DialogActions>
@@ -193,6 +170,15 @@ const MergePdfViewModal = ({ open, job, onClose }: Props) => {
         </Button>
       </DialogActions>
     </Dialog>
+  )
+}
+
+const MergePdfViewModal = (props: Props) => {
+  const { isExport } = useDocumentWorkflow()
+  return isExport ? (
+    <ExportDocumentViewModal key={props.job?.JOB_ID} {...props} />
+  ) : (
+    <StandardDocumentViewModal {...props} />
   )
 }
 

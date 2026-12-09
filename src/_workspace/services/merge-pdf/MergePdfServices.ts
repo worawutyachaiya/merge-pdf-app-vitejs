@@ -12,7 +12,11 @@ import type { ResultDataResponseI } from '@/libs/axios/types/AxiosResponseInterf
 import type { AxiosRequestConfig, AxiosResponse } from 'axios'
 import { getUserData } from '@/utils/user-profile/userLoginProfile'
 import type { SystemFontInfo } from '@/_workspace/pages/merge-pdf/textFormatting'
-import type { ExportRecordImportResult, ExportRecordPreview } from '@/_workspace/types/merge-pdf/ExportRecord'
+import type {
+  ExportRecordEdit,
+  ExportRecordImportResult,
+  ExportRecordPreview
+} from '@/_workspace/types/merge-pdf/ExportRecord'
 
 const auditRequest = <T>(options: AxiosRequestConfig): Promise<AxiosResponse<T>> => {
   const user = getUserData()
@@ -30,6 +34,13 @@ const auditRequest = <T>(options: AxiosRequestConfig): Promise<AxiosResponse<T>>
 
 export const createMergePdfServices = (root: string) =>
   class MergePdfServices {
+    static updateExportRecord({ jobId, ...fields }: ExportRecordEdit) {
+      return auditRequest<ResultDataResponseI<MergePdfDetail>>({
+        url: `${root}/jobs/${jobId}/export-record`,
+        method: 'POST',
+        data: fields
+      })
+    }
     static previewExportRecord(file: File) {
       const data = new FormData()
       data.append('file', file)

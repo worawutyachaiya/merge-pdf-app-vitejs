@@ -15,7 +15,13 @@ export interface ExportRecordSource {
 export interface ExportRecordSnapshot {
   INDEX_CODE: string
   HAWB: string
+  SOURCE_HAWB: string
+  HAWB_OVERRIDE?: string | null
+  INVOICE_ADDITIONS?: string[] | null
+  INVOICE_REMOVALS?: string[] | null
+  SOURCE_INVOICES: ExportRecordInvoice[]
   INVOICE_NO: string
+  INVOICES: ExportRecordInvoice[]
   SOURCE_FILE_NAME: string
   SOURCE_SHEET_NAME: string
   SOURCE_DATA: ExportRecordSource
@@ -26,18 +32,45 @@ export interface ExportRecordSnapshot {
   UPDATE_DATE: string
 }
 
+export interface ExportRecordInvoice {
+  number: string
+  date: string | null
+  firstRow: number
+  rowCount: number
+}
+
+export interface ExportRecordEdit {
+  jobId: number
+  rowVersion: number
+  hawb?: string | null
+  invoices?: string[] | null
+  resetInvoices?: boolean
+}
+
 export interface ExportRecordPreview {
   draftCount: number
+  duplicateCount: number
+  newCount: number
   rowCount: number
-  issues: { rowNumber: number; message: string }[]
+  issues: {
+    rowNumber: number
+    message: string
+    number?: string
+    hawb?: string
+    summary?: string
+    details?: { label: string; rows: number[] }[]
+  }[]
   drafts: {
     index: string
     number: string
-    shipDate: string
+    invoiceDate: string
     hawb: string
     invoice: string
+    invoices: ExportRecordInvoice[]
     rowCount: number
     firstRow: number
+    duplicate: boolean
+    existingStatus: string | null
   }[]
 }
 

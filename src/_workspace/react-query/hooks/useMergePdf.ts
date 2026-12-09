@@ -146,6 +146,7 @@ export const useMergePdfActions = () => {
       }
     }),
     updateHawb: useMutation({ mutationFn: MergePdfServices.updateHawb, onSuccess: accept }),
+    updateExportRecord: useMutation({ mutationFn: MergePdfServices.updateExportRecord, onSuccess: accept }),
     saveEditor: useMutation({
       mutationFn: (input: {
         jobId: number

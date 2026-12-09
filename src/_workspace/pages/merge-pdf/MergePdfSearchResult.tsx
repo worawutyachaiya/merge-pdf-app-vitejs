@@ -56,6 +56,8 @@ import { formatMergePdfSearchDate } from './validationSchema'
 
 import { useDocumentWorkflow } from './DocumentWorkflowContext'
 import ExportRecordImport from '../export-control/ExportRecordImport'
+import ExportInvoiceCell from '../export-control/ExportInvoiceCell'
+import ExportRecordEditModal from '../export-control/ExportRecordEditModal'
 
 interface Props {
   onOpen: (jobId: number) => void
@@ -91,6 +93,9 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
   const checkPermission = useCheckPermission()
   const canEditHawb =
     !isExport && Boolean(checkPermission(Number(import.meta.env.VITE_APPLICATION_ID), MENU_ID, 'IS_UPDATE', false))
+  const canEditExport =
+    isExport && Boolean(checkPermission(Number(import.meta.env.VITE_APPLICATION_ID), MENU_ID, 'IS_UPDATE', false))
+  const [exportEdit, setExportEdit] = useState<MergePdfJob | null>(null)
   const { updateHawb } = useMergePdfActions()
   const [hawbEdit, setHawbEdit] = useState<{ job: MergePdfJob; value: string } | null>(null)
   const [hawbError, setHawbError] = useState('')
@@ -305,6 +310,17 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
                       </IconButton>
                     </Tooltip>
                   )}
+                  {canEditExport && job.INUSE === 1 && job.STATUS === 'DRAFT' && (
+                    <Tooltip title='Edit HAWB / Invoice'>
+                      <IconButton
+                        size='small'
+                        aria-label={`Edit Export details for ${job.JOB_TITLE}`}
+                        onClick={() => setExportEdit(job)}
+                      >
+                        <i className='tabler-edit' />
+                      </IconButton>
+                    </Tooltip>
+                  )}
                 </Stack>
               )
             }
@@ -314,9 +330,12 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
                 {
                   accessorKey: 'EXPORT_INVOICE',
                   header: 'INVOICE',
-                  size: 220,
+                  size: 260,
+                  minSize: 180,
+                  maxSize: 320,
                   enableSorting: false,
-                  enableColumnFilter: false
+                  enableColumnFilter: false,
+                  Cell: ({ row }) => <ExportInvoiceCell value={row.original.EXPORT_INVOICE} />
                 } as MRT_ColumnDef<MergePdfJob>
               ]
             : []),
@@ -398,7 +417,7 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
           }
         ] as MRT_ColumnDef<MergePdfJob>[]
       ).filter(column => !isGeneral || column.accessorKey !== 'HAWB'),
-    [canEditHawb, categoryColumns, isGeneral, isExport]
+    [canEditHawb, canEditExport, categoryColumns, isGeneral, isExport]
   )
 
   return (
@@ -684,6 +703,14 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
             setOpenView(false)
             setRowSelected(null)
           }}
+        />
+      )}
+      {exportEdit && (
+        <ExportRecordEditModal
+          key={exportEdit.JOB_ID}
+          job={exportEdit}
+          onClose={() => setExportEdit(null)}
+          onSaved={() => void jobs.refetch()}
         />
       )}
       {categoryPreview && (
