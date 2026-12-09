@@ -15,6 +15,11 @@ export interface ExportRecordSource {
 export interface ExportRecordSnapshot {
   INDEX_CODE: string
   HAWB: string
+  SOURCE_HAWB: string
+  HAWB_OVERRIDE?: string | null
+  INVOICE_ADDITIONS?: string[] | null
+  INVOICE_REMOVALS?: string[] | null
+  SOURCE_INVOICES: ExportRecordInvoice[]
   INVOICE_NO: string
   INVOICES: ExportRecordInvoice[]
   SOURCE_FILE_NAME: string
@@ -32,6 +37,14 @@ export interface ExportRecordInvoice {
   date: string | null
   firstRow: number
   rowCount: number
+}
+
+export interface ExportRecordEdit {
+  jobId: number
+  rowVersion: number
+  hawb?: string | null
+  invoices?: string[] | null
+  resetInvoices?: boolean
 }
 
 export interface ExportRecordPreview {

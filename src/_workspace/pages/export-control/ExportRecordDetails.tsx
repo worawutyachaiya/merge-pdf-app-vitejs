@@ -1,5 +1,5 @@
-import { useMemo } from 'react'
-import { Stack, Typography } from '@mui/material'
+import { useEffect, useMemo, useState } from 'react'
+import { useTheme } from '@mui/material/styles'
 import type { MRT_ColumnDef } from 'material-react-table'
 import type {
   ExportRecordInvoice,
@@ -10,90 +10,119 @@ import ExportRecordTable from './ExportRecordTable'
 
 type SourceRow = ExportRecordSource['rows'][number]
 
-export default function ExportRecordDetails({ record }: { record: ExportRecordSnapshot }) {
+const singleLine = (value: string) => value.replace(/\s*[\r\n]+\s*/g, ' ')
+const singleLineTableStyles = {
+  '& th, & td, & .Mui-TableHeadCell-Content-Wrapper': { whiteSpace: 'nowrap' },
+  '& .Mui-TableHeadCell-Content-Actions': { flexShrink: 0 }
+}
+
+export default function ExportRecordDetails({
+  record,
+  view = 'invoices'
+}: {
+  record: ExportRecordSnapshot
+  view?: 'invoices' | 'source'
+}) {
+  const theme = useTheme()
+  const [fontsReady, setFontsReady] = useState(false)
+  useEffect(() => {
+    let active = true
+    void document.fonts.ready.then(() => {
+      if (active) setFontsReady(true)
+    })
+    return () => {
+      active = false
+    }
+  }, [])
+  const columnSize = useMemo(() => {
+    return (header: string, values: string[]) => {
+      const context = fontsReady ? document.createElement('canvas').getContext('2d') : null
+      const measure = (text: string, weight: number) => {
+        if (!context) return Array.from(text).length * 15
+        context.font = `${weight} 15px ${theme.typography.fontFamily}`
+        return context.measureText(singleLine(text)).width
+      }
+      // Leave room for sorting, ordering and menu controls beside the header.
+      const size = Math.ceil(
+        values.reduce(
+          (width, value) => Math.max(width, measure(value, 400) + 24),
+          measure(header.toUpperCase(), 600) + 104
+        )
+      )
+      return { size, minSize: size }
+    }
+  }, [fontsReady, theme.typography.fontFamily])
   const source = record.SOURCE_DATA
-  const shipmentRow = source.shipmentRow
-  const sharedRow = shipmentRow && !source.rows.some(row => row.rowNumber === shipmentRow.rowNumber)
-  const rows = sharedRow ? [shipmentRow, ...source.rows] : source.rows
+  const rows = useMemo(() => {
+    const shipmentRow = source.shipmentRow
+    return shipmentRow && !source.rows.some(row => row.rowNumber === shipmentRow.rowNumber)
+      ? [shipmentRow, ...source.rows]
+      : source.rows
+  }, [source])
   const invoiceColumns = useMemo<MRT_ColumnDef<ExportRecordInvoice>[]>(
     () => [
-      { accessorKey: 'number', header: 'Invoice', size: 260 },
-      { accessorKey: 'date', header: 'Inv Date', size: 160, Cell: ({ row }) => row.original.date ?? '-' },
-      { accessorKey: 'firstRow', header: 'Source row', size: 160 },
-      { accessorKey: 'rowCount', header: 'Rows', size: 100 }
+      {
+        accessorKey: 'number',
+        header: 'Invoice',
+        ...columnSize(
+          'Invoice',
+          record.INVOICES.map(invoice => invoice.number)
+        )
+      },
+      {
+        accessorKey: 'date',
+        header: 'Inv Date',
+        ...columnSize(
+          'Inv Date',
+          record.INVOICES.map(invoice => invoice.date ?? '-')
+        ),
+        Cell: ({ row }) => row.original.date ?? '-'
+      }
     ],
-    []
+    [columnSize, record.INVOICES]
   )
   const sourceColumns = useMemo<MRT_ColumnDef<SourceRow>[]>(
-    () => [
-      {
-        accessorKey: 'rowNumber',
-        header: 'Source row',
-        size: 140,
-        Cell: ({ row }) =>
-          `${row.original.rowNumber}${sharedRow && row.original.rowNumber === shipmentRow?.rowNumber ? ' (shipment)' : ''}`
-      },
-      ...source.columns.map((column, index): MRT_ColumnDef<SourceRow> => {
-        const label = [...new Set(column.headers.filter(Boolean))].join(' / ') || '(blank header)'
+    () =>
+      source.columns.map((column, index): MRT_ColumnDef<SourceRow> => {
+        const label = singleLine([...new Set(column.headers.filter(Boolean))].join(' / ') || '(blank header)')
         return {
           id: column.key,
           header: label,
-          size: 200,
-          accessorFn: row => row.cells[index]?.text ?? '',
-          Header: () => (
-            <Stack>
-              <Typography variant='caption' color='text.secondary'>
-                {column.key}
-              </Typography>
-              <Typography variant='body2'>{label}</Typography>
-            </Stack>
+          ...columnSize(
+            label,
+            rows.map(row => row.cells[index]?.text ?? '')
           ),
-          Cell: ({ row }) => (
-            <Typography
-              variant='body2'
-              sx={{ whiteSpace: 'pre-wrap' }}
-              title={row.original.cells[index]?.formula ? `Formula: ${row.original.cells[index]?.formula}` : undefined}
-            >
-              {row.original.cells[index]?.text ?? ''}
-            </Typography>
-          )
+          accessorFn: row => singleLine(row.cells[index]?.text ?? ''),
+          muiTableBodyCellProps: ({ row }) => ({
+            title: row.original.cells[index]?.formula
+              ? `Formula: ${row.original.cells[index]?.formula}`
+              : row.original.cells[index]?.text
+          })
         }
-      })
-    ],
-    [source.columns, sharedRow, shipmentRow?.rowNumber]
+      }),
+    [columnSize, rows, source.columns]
   )
-  return (
-    <Stack spacing={2}>
-      <Typography variant='h6'>Export Record</Typography>
-      <Typography variant='body2'>
-        Index: {record.INDEX_CODE} · HAWB: {record.HAWB} · {record.INVOICES.length} invoices
-      </Typography>
-      <Typography variant='body2' color='text.secondary'>
-        {record.SOURCE_FILE_NAME} · {record.SOURCE_SHEET_NAME} · Source revision {record.REVISION_NO}
-      </Typography>
-      <ExportRecordTable
-        columns={invoiceColumns}
-        data={record.INVOICES}
-        getRowId={invoice => invoice.number}
-        maxHeight={220}
-        enablePagination={false}
-        enableTopToolbar={false}
-        enableBottomToolbar={false}
-        muiTableProps={{ 'aria-label': 'Invoices in this Export document set' }}
-      />
-      {sharedRow && (
-        <Typography variant='caption' color='text.secondary'>
-          The shipment row contains shared shipment details. Invoice items follow below.
-        </Typography>
-      )}
-      <ExportRecordTable
-        columns={sourceColumns}
-        data={rows}
-        getRowId={row => String(row.rowNumber)}
-        maxHeight={420}
-        initialState={{ columnPinning: { left: ['rowNumber'] } }}
-        muiTableProps={{ 'aria-label': 'All Export Record columns' }}
-      />
-    </Stack>
+  return view === 'invoices' ? (
+    <ExportRecordTable
+      columns={invoiceColumns}
+      data={record.INVOICES}
+      getRowId={invoice => invoice.number}
+      maxHeight='100%'
+      muiTableProps={{
+        'aria-label': 'Invoices in this Export document set',
+        sx: singleLineTableStyles
+      }}
+    />
+  ) : (
+    <ExportRecordTable
+      columns={sourceColumns}
+      data={rows}
+      getRowId={row => String(row.rowNumber)}
+      maxHeight='100%'
+      muiTableProps={{
+        'aria-label': 'All Export Record columns',
+        sx: singleLineTableStyles
+      }}
+    />
   )
 }

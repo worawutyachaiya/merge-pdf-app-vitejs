@@ -74,7 +74,8 @@ export default function ExportRecordImport() {
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState<ExportRecordPreview | null>(null)
   const [result, setResult] = useState<ExportRecordImportResult | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [operation, setOperation] = useState<'preview' | 'reserve' | null>(null)
+  const busy = operation !== null
   const [error, setError] = useState('')
   const [updateDrafts, setUpdateDrafts] = useState(false)
   const [showIssues, setShowIssues] = useState(false)
@@ -139,7 +140,7 @@ export default function ExportRecordImport() {
       setError('Select an .xlsx workbook up to 20 MiB')
       return
     }
-    setBusy(true)
+    setOperation('preview')
     try {
       const response = await services.previewExportRecord(selected)
       if (!response.data.Status || !response.data.ResultOnDb[0]) throw new Error(response.data.Message)
@@ -147,7 +148,7 @@ export default function ExportRecordImport() {
     } catch (error) {
       setError(errorMessage(error))
     } finally {
-      setBusy(false)
+      setOperation(null)
     }
   }
   const reserve = async () => {
@@ -158,17 +159,17 @@ export default function ExportRecordImport() {
       (updateDrafts && !checkPermission(appId, MENU_ID, 'IS_UPDATE'))
     )
       return
-    setBusy(true)
+    setOperation('reserve')
     setError('')
     try {
       const response = await services.importExportRecord(file, updateDrafts)
       if (!response.data.Status || !response.data.ResultOnDb[0]) throw new Error(response.data.Message)
       setResult(response.data.ResultOnDb[0])
-      await queryClient.invalidateQueries({ queryKey: [queryKey] })
+      void queryClient.invalidateQueries({ queryKey: [queryKey] })
     } catch (error) {
       setError(errorMessage(error))
     } finally {
-      setBusy(false)
+      setOperation(null)
     }
   }
   const close = () => {
@@ -226,7 +227,7 @@ export default function ExportRecordImport() {
           <Stack spacing={3} sx={{ minWidth: 0, minHeight: 0, height: preview && !result ? '100%' : undefined }}>
             <Stack direction='row' alignItems='center' useFlexGap flexWrap='wrap' spacing={2} sx={{ flexShrink: 0 }}>
               <Button variant='outlined' disabled={busy || !!result} onClick={() => input.current?.click()}>
-                {busy ? 'Reading file…' : 'Choose Excel'}
+                {operation === 'preview' ? 'Reading file…' : 'Choose Excel'}
               </Button>
               <input
                 ref={input}
@@ -324,11 +325,11 @@ export default function ExportRecordImport() {
             <Button
               variant='contained'
               color='success'
-              loading={busy}
+              loading={operation === 'reserve'}
               disabled={!preview?.draftCount || !!preview.issues.length || busy}
               onClick={() => void reserve()}
             >
-              Reserve drafts
+              {operation === 'reserve' ? 'Reserving drafts…' : 'Reserve drafts'}
             </Button>
           )}
         </DialogActions>
