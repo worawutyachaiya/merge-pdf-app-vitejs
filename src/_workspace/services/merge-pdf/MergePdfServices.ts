@@ -193,6 +193,18 @@ export const createMergePdfServices = (root: string) =>
       })
     }
 
+    /** Oversea: Export Record items as Excel, for the listed page (jobIds) or every job matching the search. */
+    static exportData(
+      params: Parameters<typeof MergePdfServices.list>[0] & { TYPE: 'currentPage' | 'AllPage'; jobIds: number[] }
+    ) {
+      return axiosRequest<Blob>({
+        url: `${root}/jobs/export-data`,
+        method: 'POST',
+        data: params,
+        responseType: 'blob'
+      })
+    }
+
     static list(params: {
       search: string
       hawb?: string
@@ -215,6 +227,8 @@ export const createMergePdfServices = (root: string) =>
       invoiceDateTo?: string | null
       merNo?: string
       declarationNo?: string
+      /** Export only. Omitted: any. */
+      declarationStatus?: 'HAS' | 'MISSING'
     }) {
       return axiosRequest<ResultDataResponseI<MergePdfJob>>({
         url: `${root}/jobs/search`,

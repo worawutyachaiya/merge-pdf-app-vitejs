@@ -13,6 +13,11 @@ import {
   generalDocumentLayout
 } from '../general-documents/listLayout'
 
+export const declarationStatusOptions = [
+  { value: 'HAS' as const, label: 'มีแล้ว' },
+  { value: 'MISSING' as const, label: 'ยังไม่มี' }
+]
+
 export const mergePdfStatusOptions = [
   { value: 'DRAFT' as const, label: 'Draft' },
   { value: 'COMPLETED' as const, label: 'Completed' }
@@ -50,6 +55,7 @@ export const mergePdfListSchema = z.object({
     // Export Control only
     merNo: z.string().max(255),
     declarationNo: z.string().max(255),
+    declarationStatus: z.object({ value: z.enum(['HAS', 'MISSING']), label: z.string() }).nullable(),
     invoiceDateFrom: z.date().nullable(),
     invoiceDateTo: z.date().nullable()
   }),
@@ -90,7 +96,8 @@ const defaultListValues = (isGeneral = false, isExportFamily = false): MergePdfL
     merNo: '',
     invoiceDateFrom: null,
     invoiceDateTo: null,
-    declarationNo: ''
+    declarationNo: '',
+    declarationStatus: null
   },
   searchResults: {
     pageSize: 10,
@@ -155,6 +162,9 @@ export const fetchMergePdfListValues = async (
         invoiceDateTo: restoreMergePdfSearchDate(saved.searchFilters?.invoiceDateTo),
         merNo: typeof saved.searchFilters?.merNo === 'string' ? saved.searchFilters.merNo : '',
         declarationNo: typeof saved.searchFilters?.declarationNo === 'string' ? saved.searchFilters.declarationNo : '',
+        declarationStatus:
+          declarationStatusOptions.find(option => option.value === saved.searchFilters?.declarationStatus?.value) ??
+          null,
         ...(isGeneral ? { hawb: '' } : {})
       },
       searchResults: {

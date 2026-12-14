@@ -12,6 +12,7 @@ import {
   DialogContent,
   DialogTitle,
   IconButton,
+  Divider,
   Tooltip,
   Stack,
   Typography
@@ -56,6 +57,7 @@ import { formatMergePdfSearchDate, formatMergePdfSearchDay } from './validationS
 
 import { useDocumentWorkflow } from './DocumentWorkflowContext'
 import ExportRecordImport from '../export-control/ExportRecordImport'
+import ExportDataButton from '../export-control/ExportDataButton'
 import ExportInvoiceCell from '../export-control/ExportInvoiceCell'
 import ExportRecordEditModal from '../export-control/ExportRecordEditModal'
 import DeclarationNoEditModal from '../export-control/DeclarationNoEditModal'
@@ -128,35 +130,34 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
     : isExport
       ? 'JOB_TITLE' // no sort chosen: Export lists by INDEX, newest first
       : 'UPDATE_DATE'
-  const jobs = useMergePdfJobs(
-    {
-      search: filters.documentName,
-      hawb: isGeneral ? '' : filters.hawb.trim(),
-      includingCancelled: filters.includingCancelled,
-      status: filters.status?.value ?? 'ALL',
-      page: pagination.pageIndex + 1,
-      pageSize: pagination.pageSize,
-      titleFilter,
-      updateByFilter,
-      sortBy,
-      sortDesc: firstSort?.desc ?? true,
-      createdBy: filters.createdBy.trim(),
-      createDateFrom: formatMergePdfSearchDate(filters.createDateFrom),
-      createDateTo: formatMergePdfSearchDate(filters.createDateTo),
-      updatedBy: filters.updatedBy.trim(),
-      updateDateFrom: formatMergePdfSearchDate(filters.updateDateFrom),
-      updateDateTo: formatMergePdfSearchDate(filters.updateDateTo),
-      ...(isExport
-        ? {
-            merNo: filters.merNo.trim(),
-            declarationNo: filters.declarationNo.trim(),
-            invoiceDateFrom: formatMergePdfSearchDay(filters.invoiceDateFrom),
-            invoiceDateTo: formatMergePdfSearchDay(filters.invoiceDateTo)
-          }
-        : {})
-    },
-    isEnableFetching
-  )
+  const listParams: Parameters<typeof useMergePdfJobs>[0] = {
+    search: filters.documentName,
+    hawb: isGeneral ? '' : filters.hawb.trim(),
+    includingCancelled: filters.includingCancelled,
+    status: filters.status?.value ?? 'ALL',
+    page: pagination.pageIndex + 1,
+    pageSize: pagination.pageSize,
+    titleFilter,
+    updateByFilter,
+    sortBy,
+    sortDesc: firstSort?.desc ?? true,
+    createdBy: filters.createdBy.trim(),
+    createDateFrom: formatMergePdfSearchDate(filters.createDateFrom),
+    createDateTo: formatMergePdfSearchDate(filters.createDateTo),
+    updatedBy: filters.updatedBy.trim(),
+    updateDateFrom: formatMergePdfSearchDate(filters.updateDateFrom),
+    updateDateTo: formatMergePdfSearchDate(filters.updateDateTo),
+    ...(isExport
+      ? {
+          merNo: filters.merNo.trim(),
+          declarationNo: filters.declarationNo.trim(),
+          declarationStatus: filters.declarationStatus?.value,
+          invoiceDateFrom: formatMergePdfSearchDay(filters.invoiceDateFrom),
+          invoiceDateTo: formatMergePdfSearchDay(filters.invoiceDateTo)
+        }
+      : {})
+  }
+  const jobs = useMergePdfJobs(listParams, isEnableFetching)
 
   const saveHawb = async (hawb: string | null) => {
     if (!hawbEdit || updateHawb.isPending) return
@@ -492,7 +493,14 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
                 </Button>
               </Stack>
             ) : (
-              <ExportRecordImport />
+              <Stack direction='row' spacing={2} alignItems='center'>
+                <ExportDataButton
+                  params={listParams}
+                  jobIds={(jobs.data?.data.ResultOnDb ?? []).map(job => job.JOB_ID)}
+                />
+                <Divider orientation='vertical' flexItem />
+                <ExportRecordImport />
+              </Stack>
             )
           }
         />

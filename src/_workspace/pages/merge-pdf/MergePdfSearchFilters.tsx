@@ -22,7 +22,7 @@ import CustomTextField from '@/components/mui/TextField'
 import SelectCustom from '@/components/react-select/SelectCustom'
 import AppReactDatepicker from '@/libs/styles/AppReactDatepicker'
 
-import { mergePdfStatusOptions, type MergePdfListValues } from './validationSchema'
+import { declarationStatusOptions, mergePdfStatusOptions, type MergePdfListValues } from './validationSchema'
 
 import { useDocumentWorkflow } from './DocumentWorkflowContext'
 
@@ -57,6 +57,7 @@ const MergePdfSearchFilters = ({ onSearch }: Props) => {
         updateDateTo: null,
         merNo: '',
         declarationNo: '',
+        declarationStatus: null,
         invoiceDateFrom: null,
         invoiceDateTo: null
       },
@@ -149,7 +150,7 @@ const MergePdfSearchFilters = ({ onSearch }: Props) => {
             </Grid>
             {isExport && (
               <>
-                <Grid size={{ xs: 12, sm: 3 }}>
+                <Grid size={{ xs: 12, sm: 2 }}>
                   <Controller
                     name='searchFilters.merNo'
                     control={control}
@@ -165,7 +166,7 @@ const MergePdfSearchFilters = ({ onSearch }: Props) => {
                     )}
                   />
                 </Grid>
-                <Grid size={{ xs: 12, sm: 3 }}>
+                <Grid size={{ xs: 12, sm: 2 }}>
                   <Controller
                     name='searchFilters.declarationNo'
                     control={control}
@@ -177,6 +178,22 @@ const MergePdfSearchFilters = ({ onSearch }: Props) => {
                         placeholder='Enter ...'
                         autoComplete='off'
                         inputProps={{ maxLength: 255 }}
+                      />
+                    )}
+                  />
+                </Grid>
+                <Grid size={{ xs: 12, sm: 2 }}>
+                  <Controller
+                    name='searchFilters.declarationStatus'
+                    control={control}
+                    render={({ field }) => (
+                      <SelectCustom
+                        {...field}
+                        isClearable
+                        label='สถานะเลขที่ใบขน'
+                        options={declarationStatusOptions}
+                        placeholder='Select ...'
+                        classNamePrefix='select'
                       />
                     )}
                   />
@@ -198,7 +215,10 @@ const MergePdfSearchFilters = ({ onSearch }: Props) => {
                             onChange={(date: Date | null) => {
                               const otherDate = getValues(`searchFilters.${otherFieldName}`)
                               if (date && otherDate && (bound === 'From' ? date > otherDate : date < otherDate)) {
-                                setValue(`searchFilters.${otherFieldName}`, null, { shouldDirty: true, shouldValidate: true })
+                                setValue(`searchFilters.${otherFieldName}`, null, {
+                                  shouldDirty: true,
+                                  shouldValidate: true
+                                })
                               }
                               onChange(date)
                             }}
