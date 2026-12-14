@@ -7,11 +7,11 @@ import type { ResultDataResponseI } from '@/libs/axios/types/AxiosResponseInterf
 import type { AxiosResponse } from 'axios'
 
 export const PREFIX_QUERY_KEY = 'MERGE_PDF'
-export const useMergePdfNextCode = (enabled: boolean, month: string) => {
+export const useMergePdfNextCode = (enabled: boolean, year: string) => {
   const { services: MergePdfServices, queryKey: key } = useDocumentWorkflow()
   return useQuery({
-    queryKey: [key, 'next-code', month],
-    queryFn: () => MergePdfServices.nextCode(month),
+    queryKey: [key, 'next-code', year],
+    queryFn: () => MergePdfServices.nextCode(year),
     enabled,
     staleTime: 0,
     gcTime: 0
@@ -140,6 +140,7 @@ export const useMergePdfActions = () => {
   return {
     create: useMutation({ mutationFn: MergePdfServices.create, onSuccess: accept }),
     updateHawb: useMutation({ mutationFn: MergePdfServices.updateHawb, onSuccess: accept }),
+    updateDeclarationNo: useMutation({ mutationFn: MergePdfServices.updateDeclarationNo, onSuccess: accept }),
     updateExportRecord: useMutation({ mutationFn: MergePdfServices.updateExportRecord, onSuccess: accept }),
     saveEditor: useMutation({
       mutationFn: (input: {

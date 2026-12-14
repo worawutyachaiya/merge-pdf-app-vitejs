@@ -24,8 +24,21 @@ export const resolveColumnOrder = (
   return order
 }
 
+// Export shows INVOICE then DECLARATION NO. after HAWB. Saved layouts from before
+// a column existed get it in that place; a position the user chose is kept.
+export const withExportColumns = (order: readonly string[]): string[] => {
+  const columns = [...order]
+  let previous = 'HAWB'
+  for (const column of ['EXPORT_INVOICE', 'DECLARATION_NO']) {
+    if (!columns.includes(column)) columns.splice(columns.indexOf(previous) + 1, 0, column)
+    previous = column
+  }
+  return columns
+}
+
 export const withDocumentColumns = (order: readonly string[], categoryIds: readonly string[]): string[] => {
   const columns = order.filter(id => !id.startsWith('DOC_CATEGORY_'))
-  columns.splice(columns.indexOf(columns.includes('EXPORT_INVOICE') ? 'EXPORT_INVOICE' : 'HAWB') + 1, 0, ...categoryIds)
+  const anchor = ['DECLARATION_NO', 'EXPORT_INVOICE', 'HAWB'].find(id => columns.includes(id)) ?? 'HAWB'
+  columns.splice(columns.indexOf(anchor) + 1, 0, ...categoryIds)
   return columns
 }

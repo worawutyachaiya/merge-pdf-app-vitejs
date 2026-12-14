@@ -54,7 +54,11 @@ const MergePdfSearchFilters = ({ onSearch }: Props) => {
         createDateTo: null,
         updatedBy: '',
         updateDateFrom: null,
-        updateDateTo: null
+        updateDateTo: null,
+        merNo: '',
+        declarationNo: '',
+        invoiceDateFrom: null,
+        invoiceDateTo: null
       },
       { shouldValidate: true }
     )
@@ -143,6 +147,76 @@ const MergePdfSearchFilters = ({ onSearch }: Props) => {
                 )}
               />
             </Grid>
+            {isExport && (
+              <>
+                <Grid size={{ xs: 12, sm: 3 }}>
+                  <Controller
+                    name='searchFilters.merNo'
+                    control={control}
+                    render={({ field }) => (
+                      <CustomTextField
+                        {...field}
+                        fullWidth
+                        label='MER No.'
+                        placeholder='Enter ...'
+                        autoComplete='off'
+                        inputProps={{ maxLength: 255 }}
+                      />
+                    )}
+                  />
+                </Grid>
+                <Grid size={{ xs: 12, sm: 3 }}>
+                  <Controller
+                    name='searchFilters.declarationNo'
+                    control={control}
+                    render={({ field }) => (
+                      <CustomTextField
+                        {...field}
+                        fullWidth
+                        label='เลขที่ใบขน'
+                        placeholder='Enter ...'
+                        autoComplete='off'
+                        inputProps={{ maxLength: 255 }}
+                      />
+                    )}
+                  />
+                </Grid>
+                {(['From', 'To'] as const).map(bound => {
+                  const fieldName = bound === 'From' ? 'invoiceDateFrom' : 'invoiceDateTo'
+                  const otherFieldName = bound === 'From' ? 'invoiceDateTo' : 'invoiceDateFrom'
+
+                  return (
+                    <Grid key={fieldName} size={{ xs: 12, sm: 3 }}>
+                      <Controller
+                        name={`searchFilters.${fieldName}`}
+                        control={control}
+                        render={({ field: { value, onChange, ...field } }) => (
+                          <AppReactDatepicker
+                            {...field}
+                            id={`merge-pdf-${fieldName}`}
+                            selected={value}
+                            onChange={(date: Date | null) => {
+                              const otherDate = getValues(`searchFilters.${otherFieldName}`)
+                              if (date && otherDate && (bound === 'From' ? date > otherDate : date < otherDate)) {
+                                setValue(`searchFilters.${otherFieldName}`, null, { shouldDirty: true, shouldValidate: true })
+                              }
+                              onChange(date)
+                            }}
+                            isClearable
+                            showMonthDropdown
+                            showYearDropdown
+                            dropdownMode='select'
+                            dateFormat='yyyy-MMM-dd'
+                            placeholderText='Select ...'
+                            customInput={<CustomTextField fullWidth label={`Invoice Date [${bound}]`} />}
+                          />
+                        )}
+                      />
+                    </Grid>
+                  )
+                })}
+              </>
+            )}
             <Grid size={12}>
               <Divider textAlign='left'>
                 <Typography variant='body2' color='primary' sx={{ color: 'var(--primary-color)' }}>

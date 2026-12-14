@@ -152,10 +152,10 @@ export const createMergePdfServices = (root: string) =>
       })
     }
 
-    static nextCode(month?: string) {
+    static nextCode(year?: string) {
       return axiosRequest<ResultDataResponseI<{ code: string }>>({
         url: `${root}/jobs/next-code`,
-        data: { month },
+        data: { year },
         method: 'POST'
       })
     }
@@ -165,6 +165,23 @@ export const createMergePdfServices = (root: string) =>
         url: `${root}/jobs/${jobId}/hawb`,
         method: 'POST',
         data: { rowVersion, hawb }
+      })
+    }
+
+    // Export: blank or null returns to the number read from the ใบขน PDF.
+    static updateDeclarationNo({
+      jobId,
+      rowVersion,
+      declarationNo
+    }: {
+      jobId: number
+      rowVersion: number
+      declarationNo: string | null
+    }) {
+      return auditRequest<ResultDataResponseI<MergePdfDetail>>({
+        url: `${root}/jobs/${jobId}/declaration-no`,
+        method: 'POST',
+        data: { rowVersion, declarationNo }
       })
     }
 
@@ -193,6 +210,11 @@ export const createMergePdfServices = (root: string) =>
       updatedBy: string
       updateDateFrom: string | null
       updateDateTo: string | null
+      /** Export only. Calendar days, YYYY-MM-DD. */
+      invoiceDateFrom?: string | null
+      invoiceDateTo?: string | null
+      merNo?: string
+      declarationNo?: string
     }) {
       return axiosRequest<ResultDataResponseI<MergePdfJob>>({
         url: `${root}/jobs/search`,

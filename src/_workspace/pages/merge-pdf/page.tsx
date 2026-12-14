@@ -471,11 +471,11 @@ const MergePdfPage = () => {
     window.requestAnimationFrame(() => window.scrollTo({ top: 0 }))
   }
 
-  const createDraft = (month: string) => {
+  const createDraft = (year: string) => {
     if (busy) return
     void run(async () => {
       const created = firstDetail(
-        await actions.create.mutateAsync({ title: '', reference: null, ...(isGeneral ? {} : { month }) })
+        await actions.create.mutateAsync({ title: '', reference: null, ...(isGeneral ? {} : { year }) })
       )
       startEditor(created.job.JOB_ID, 'Add')
     }, 'Draft created')

@@ -50,14 +50,15 @@ import MergePdfPreviewModal from './MergePdfPreviewModal'
 import { generalDocumentColumnOrder } from '../general-documents/listLayout'
 import { mergePdfDefaultColumnOrder, type MergePdfListValues } from './validationSchema'
 import { documentStatusColumns } from './documentStatus'
-import { withDocumentColumns } from './columnOrder'
+import { withDocumentColumns, withExportColumns } from './columnOrder'
 import DocumentStatusIndicator from './DocumentStatusIndicator'
-import { formatMergePdfSearchDate } from './validationSchema'
+import { formatMergePdfSearchDate, formatMergePdfSearchDay } from './validationSchema'
 
 import { useDocumentWorkflow } from './DocumentWorkflowContext'
 import ExportRecordImport from '../export-control/ExportRecordImport'
 import ExportInvoiceCell from '../export-control/ExportInvoiceCell'
 import ExportRecordEditModal from '../export-control/ExportRecordEditModal'
+import DeclarationNoEditModal from '../export-control/DeclarationNoEditModal'
 
 interface Props {
   onOpen: (jobId: number) => void
@@ -76,6 +77,7 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
   const canEditExport =
     isExport && Boolean(checkPermission(Number(import.meta.env.VITE_APPLICATION_ID), MENU_ID, 'IS_UPDATE', false))
   const [exportEdit, setExportEdit] = useState<MergePdfJob | null>(null)
+  const [declarationEdit, setDeclarationEdit] = useState<MergePdfJob | null>(null)
   const { updateHawb } = useMergePdfActions()
   const [hawbEdit, setHawbEdit] = useState<{ job: MergePdfJob; value: string } | null>(null)
   const [hawbError, setHawbError] = useState('')
@@ -84,8 +86,9 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
     () => (isGeneral ? [] : documentStatusColumns(settings?.data.Status ? settings.data.ResultOnDb : [])),
     [settings, isGeneral]
   )
-  const [documentMonth, setDocumentMonth] = useState(() =>
-    new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit' }).format(new Date())
+  // Import codes run per year (I26-0001, I26-0002, ...).
+  const [documentYear, setDocumentYear] = useState(() =>
+    new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', year: 'numeric' }).format(new Date())
   )
   const [openView, setOpenView] = useState(false)
   const [openDelete, setOpenDelete] = useState(false)
@@ -121,7 +124,9 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
   type SortColumn = (typeof sortableColumns)[number]
   const sortBy: SortColumn = sortableColumns.includes(firstSort?.id as SortColumn)
     ? (firstSort.id as SortColumn)
-    : 'UPDATE_DATE'
+    : isExport
+      ? 'JOB_TITLE' // no sort chosen: Export lists by INDEX, newest first
+      : 'UPDATE_DATE'
   const jobs = useMergePdfJobs(
     {
       search: filters.documentName,
@@ -139,7 +144,15 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
       createDateTo: formatMergePdfSearchDate(filters.createDateTo),
       updatedBy: filters.updatedBy.trim(),
       updateDateFrom: formatMergePdfSearchDate(filters.updateDateFrom),
-      updateDateTo: formatMergePdfSearchDate(filters.updateDateTo)
+      updateDateTo: formatMergePdfSearchDate(filters.updateDateTo),
+      ...(isExport
+        ? {
+            merNo: filters.merNo.trim(),
+            declarationNo: filters.declarationNo.trim(),
+            invoiceDateFrom: formatMergePdfSearchDay(filters.invoiceDateFrom),
+            invoiceDateTo: formatMergePdfSearchDay(filters.invoiceDateTo)
+          }
+        : {})
     },
     isEnableFetching
   )
@@ -303,6 +316,55 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
                   enableSorting: false,
                   enableColumnFilter: false,
                   Cell: ({ row }) => <ExportInvoiceCell value={row.original.EXPORT_INVOICE} />
+                } as MRT_ColumnDef<MergePdfJob>,
+                {
+                  accessorKey: 'DECLARATION_NO',
+                  header: 'เลขที่ใบขน',
+                  size: 190,
+                  minSize: 120,
+                  enableSorting: false,
+                  enableColumnFilter: false,
+                  Cell: ({ row }) => {
+                    const job = row.original
+                    const hint =
+                      job.DECLARATION_NO_SOURCE === 'MANUAL'
+                        ? 'Entered manually'
+                        : job.DECLARATION_NO_SOURCE === 'PDF'
+                          ? 'Read from the ใบขน Status04 PDF'
+                          : 'Not found in the ใบขน Status04 PDF (e.g. scanned PDF or no ใบขน yet)'
+                    return (
+                      <Stack direction='row' alignItems='center' spacing={1} sx={{ minWidth: 0, width: '100%' }}>
+                        <Tooltip title={job.INUSE === 1 ? hint : ''}>
+                          <Typography
+                            component='span'
+                            variant='inherit'
+                            noWrap
+                            sx={{ flex: 1, minWidth: 0 }}
+                            color={job.DECLARATION_NO ? undefined : 'text.disabled'}
+                          >
+                            {job.DECLARATION_NO || (job.INUSE === 1 ? 'Not found' : '—')}
+                            {job.DECLARATION_NO_SOURCE === 'MANUAL' && (
+                              <Typography component='span' variant='caption' color='text.secondary'>
+                                {' '}
+                                (manual)
+                              </Typography>
+                            )}
+                          </Typography>
+                        </Tooltip>
+                        {canEditExport && job.INUSE === 1 && job.STATUS !== 'COMPLETING' && (
+                          <Tooltip title='Edit Declaration No.'>
+                            <IconButton
+                              size='small'
+                              aria-label={`Edit Declaration No. for ${job.JOB_TITLE}`}
+                              onClick={() => setDeclarationEdit(job)}
+                            >
+                              <i className='tabler-edit' />
+                            </IconButton>
+                          </Tooltip>
+                        )}
+                      </Stack>
+                    )
+                  }
                 } as MRT_ColumnDef<MergePdfJob>
               ]
             : []),
@@ -399,12 +461,13 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
               <Stack direction='row' spacing={2} alignItems='flex-end'>
                 {!isGeneral && (
                   <CustomTextField
-                    type='month'
-                    label='Document month'
-                    value={documentMonth}
+                    type='number'
+                    label='Document year'
+                    value={documentYear}
                     disabled={creatingDraft}
-                    onChange={event => setDocumentMonth(event.target.value)}
-                    slotProps={{ inputLabel: { shrink: true } }}
+                    onChange={event => setDocumentYear(event.target.value)}
+                    slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: 2000, max: 2099, step: 1 } }}
+                    sx={{ width: 130 }}
                   />
                 )}
                 <Button
@@ -414,10 +477,10 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
                   className='rounded-3xl'
                   sx={{ whiteSpace: 'nowrap' }}
                   loading={creatingDraft}
-                  disabled={!isGeneral && !/^\d{4}-(0[1-9]|1[0-2])$/.test(documentMonth)}
+                  disabled={!isGeneral && !/^20\d{2}$/.test(documentYear)}
                   onClick={() => {
                     if (checkPermission(Number(import.meta.env.VITE_APPLICATION_ID), MENU_ID, 'IS_CREATE'))
-                      onAdd(documentMonth)
+                      onAdd(documentYear)
                   }}
                 >
                   Add New
@@ -478,13 +541,7 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
                   generalDocumentColumnOrder.includes(id as (typeof generalDocumentColumnOrder)[number])
                 )
               : withDocumentColumns(
-                  isExport && !columnOrder.includes('EXPORT_INVOICE')
-                    ? [
-                        ...columnOrder.slice(0, columnOrder.indexOf('HAWB') + 1),
-                        'EXPORT_INVOICE',
-                        ...columnOrder.slice(columnOrder.indexOf('HAWB') + 1)
-                      ]
-                    : columnOrder,
+                  isExport ? withExportColumns(columnOrder) : columnOrder,
                   categoryColumns.map(category => category.id)
                 ),
             columnFilterFns
@@ -649,6 +706,14 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
           key={exportEdit.JOB_ID}
           job={exportEdit}
           onClose={() => setExportEdit(null)}
+          onSaved={() => void jobs.refetch()}
+        />
+      )}
+      {declarationEdit && (
+        <DeclarationNoEditModal
+          key={declarationEdit.JOB_ID}
+          job={declarationEdit}
+          onClose={() => setDeclarationEdit(null)}
           onSaved={() => void jobs.refetch()}
         />
       )}

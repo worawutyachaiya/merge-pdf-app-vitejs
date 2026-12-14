@@ -22,20 +22,20 @@ import { useDocumentWorkflow } from './DocumentWorkflowContext'
 
 interface Props {
   onOpen: (jobId: number) => void
-  onAdd: (month: string) => void
+  onAdd: (year: string) => void
   creatingDraft: boolean
   refreshVersion: number
 }
 
 const InnerList = ({ onOpen, onAdd, creatingDraft, refreshVersion }: Props) => {
-  const { MENU_ID, isGeneral } = useDocumentWorkflow()
+  const { MENU_ID, isGeneral, isExport } = useDocumentWorkflow()
   const { setIsEnableFetching } = useDxContext()
   const [appliedSearchFilters, setAppliedSearchFilters] = useState<MergePdfListValues['searchFilters'] | null>(null)
   const [profileSaveRequest, setProfileSaveRequest] = useState(0)
   const methods = useForm<MergePdfListValues>({
     resolver: zodResolver(mergePdfListSchema),
     defaultValues: async () => {
-      const values = await fetchMergePdfListValues(MENU_ID, isGeneral)
+      const values = await fetchMergePdfListValues(MENU_ID, isGeneral, isExport)
       setAppliedSearchFilters(values.searchFilters)
       return values
     }

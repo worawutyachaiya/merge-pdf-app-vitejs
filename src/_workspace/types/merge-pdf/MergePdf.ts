@@ -13,6 +13,11 @@ export interface MergePdfJob {
   EXPORT_INDEX?: string | null
   EXPORT_HAWB?: string | null
   EXPORT_INVOICE?: string | null
+  /** Export: เลขที่ใบขนสินค้า read from the ใบขน Status04 PDF. */
+  DECLARATION_NO?: string | null
+  /** MANUAL: typed by a user. PDF: read from the ใบขน Status04 page. null: not found (e.g. scanned PDF). */
+  DECLARATION_NO_SOURCE?: 'MANUAL' | 'PDF' | null
+  DECLARATION_NO_OVERRIDE?: string | null
   STATUS: 'DRAFT' | 'COMPLETING' | 'COMPLETED'
   ROW_VERSION: number
   REVISION_NO: number
@@ -92,7 +97,7 @@ export interface MergePdfDetail {
 }
 
 export interface MergePdfForm {
-  month?: string
+  year?: string
   title: string
   reference: string | null
 }

@@ -42,7 +42,12 @@ export const mergePdfListSchema = z.object({
     createDateTo: z.date().nullable(),
     updatedBy: z.string(),
     updateDateFrom: z.date().nullable(),
-    updateDateTo: z.date().nullable()
+    updateDateTo: z.date().nullable(),
+    // Export Control only
+    merNo: z.string().max(255),
+    declarationNo: z.string().max(255),
+    invoiceDateFrom: z.date().nullable(),
+    invoiceDateTo: z.date().nullable()
   }),
   searchResults: z.object({
     pageSize: z.number().min(10),
@@ -54,6 +59,7 @@ export const mergePdfListSchema = z.object({
     columnOrder: z.array(z.string()),
     columnSizing: z.record(z.string(), z.number().positive()),
     columnOrderVersion: z.number().optional(),
+    exportSortingVersion: z.number().optional(),
     needsColumnOrderMigration: z.boolean().optional(),
     columnFilterFns: z.any()
   })
@@ -61,7 +67,7 @@ export const mergePdfListSchema = z.object({
 
 export type MergePdfListValues = z.infer<typeof mergePdfListSchema>
 
-const defaultListValues = (isGeneral = false): MergePdfListValues => ({
+const defaultListValues = (isGeneral = false, isExport = false): MergePdfListValues => ({
   searchFilters: {
     documentName: '',
     hawb: '',
@@ -72,12 +78,18 @@ const defaultListValues = (isGeneral = false): MergePdfListValues => ({
     createDateTo: null,
     updatedBy: '',
     updateDateFrom: null,
-    updateDateTo: null
+    updateDateTo: null,
+    merNo: '',
+    invoiceDateFrom: null,
+    invoiceDateTo: null,
+    declarationNo: ''
   },
   searchResults: {
     pageSize: 10,
     columnFilters: [],
-    sorting: [{ id: 'UPDATE_DATE', desc: true }],
+    // Export has no visible sort by default: the API then lists by INDEX, newest first (see MergePdfSearchResult).
+    sorting: isExport ? [] : [{ id: 'UPDATE_DATE', desc: true }],
+    ...(isExport ? { exportSortingVersion: 2 } : {}),
     density: 'compact',
     columnVisibility: isGeneral ? generalDocumentColumnVisibility : Object.fromEntries(columns.map(column => [column, true])),
     columnPinning: { left: ['mrt-row-actions'], right: [] },
@@ -98,8 +110,12 @@ const defaultListValues = (isGeneral = false): MergePdfListValues => ({
   }
 })
 
-export const fetchMergePdfListValues = async (menuId: number, isGeneral = false): Promise<MergePdfListValues> => {
-  const defaults = defaultListValues(isGeneral)
+export const fetchMergePdfListValues = async (
+  menuId: number,
+  isGeneral = false,
+  isExport = false
+): Promise<MergePdfListValues> => {
+  const defaults = defaultListValues(isGeneral, isExport)
   if (menuId <= 0) return defaults
 
   try {
@@ -130,6 +146,10 @@ export const fetchMergePdfListValues = async (menuId: number, isGeneral = false)
         createDateTo: restoreMergePdfSearchDate(saved.searchFilters?.createDateTo),
         updateDateFrom: restoreMergePdfSearchDate(saved.searchFilters?.updateDateFrom),
         updateDateTo: restoreMergePdfSearchDate(saved.searchFilters?.updateDateTo),
+        invoiceDateFrom: restoreMergePdfSearchDate(saved.searchFilters?.invoiceDateFrom),
+        invoiceDateTo: restoreMergePdfSearchDate(saved.searchFilters?.invoiceDateTo),
+        merNo: typeof saved.searchFilters?.merNo === 'string' ? saved.searchFilters.merNo : '',
+        declarationNo: typeof saved.searchFilters?.declarationNo === 'string' ? saved.searchFilters.declarationNo : '',
         ...(isGeneral ? { hawb: '' } : {})
       },
       searchResults: {
@@ -143,6 +163,10 @@ export const fetchMergePdfListValues = async (menuId: number, isGeneral = false)
           ([, width]) => typeof width === 'number' && Number.isFinite(width) && width > 0
         )),
         columnOrderVersion: 1,
+        // Export starts with no sort column (INDEX newest first). Applied once to saved profiles; users may sort afterwards.
+        ...(isExport && (saved.searchResults?.exportSortingVersion ?? 0) < 2
+          ? { sorting: defaults.searchResults.sorting, exportSortingVersion: 2 }
+          : {}),
         needsColumnOrderMigration,
         columnVisibility: { ...defaults.searchResults.columnVisibility, ...saved.searchResults?.columnVisibility },
         columnFilterFns: {
@@ -162,3 +186,7 @@ export const restoreMergePdfSearchDate = (value: Date | string | null | undefine
 
 export const formatMergePdfSearchDate = (value: Date | string | null | undefined): string | null =>
   value && dayjs(value).isValid() ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : null
+
+// Invoice dates are calendar days without a time.
+export const formatMergePdfSearchDay = (value: Date | string | null | undefined): string | null =>
+  value && dayjs(value).isValid() ? dayjs(value).format('YYYY-MM-DD') : null
