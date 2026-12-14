@@ -36,7 +36,7 @@ import { useUpdateEffect } from 'react-use'
 import { useCheckPermission } from '@/_template/CheckPermission'
 import { useDxContext } from '@/_template/DxContextProvider'
 import { DxMRTTable } from '@/_template/DxMRTTable'
-import { useMergePdfActions, useMergePdfJobs } from '@/_workspace/react-query/hooks/useMergePdf'
+import { useMergePdfActions, useMergePdfJobs, useMergePdfNextCode } from '@/_workspace/react-query/hooks/useMergePdf'
 import { useDocumentOrder } from '@/_workspace/react-query/hooks/useSettings'
 import type { MergePdfJob } from '@/_workspace/types/merge-pdf/MergePdf'
 import DialogCloseButton from '@/components/dialogs/DialogCloseButton'
@@ -63,9 +63,19 @@ import ExportRecordEditModal from '../export-control/ExportRecordEditModal'
 import DeclarationNoEditModal from '../export-control/DeclarationNoEditModal'
 import { bodyTextWidth, fitColumnWidth } from './columnWidth'
 
+// Temporary manual Import numbering: IYY-NNNN, or only the number for the chosen year (5 → I26-0005).
+const parseDocumentNumber = (value: string, year: string): string | null => {
+  const input = value.trim().toUpperCase()
+  const match = /^(I\d{2}-)(\d{1,10})$/.exec(/^\d+$/.test(input) ? `I${year.slice(2, 4)}-${input}` : input)
+  if (!match) return null
+  const number = Number(match[2])
+  if (number < 1 || number > 4_294_967_294) return null
+  return `${match[1]}${String(number).padStart(4, '0')}`
+}
+
 interface Props {
   onOpen: (jobId: number) => void
-  onAdd: (month: string) => void
+  onAdd: (year: string, jobCode?: string) => Promise<boolean>
   creatingDraft: boolean
   refreshVersion: number
 }
@@ -93,6 +103,14 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
   const [documentYear, setDocumentYear] = useState(() =>
     new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', year: 'numeric' }).format(new Date())
   )
+  // Temporary manual Import numbering: Import only. Blank keeps the suggested next number.
+  const isImport = !isGeneral && !isExportFamily
+  const validYear = /^20\d{2}$/.test(documentYear)
+  const [manualCode, setManualCode] = useState<string | null>(null)
+  const nextCode = useMergePdfNextCode(isImport && validYear, documentYear)
+  const suggestedCode = nextCode.data?.data.Status ? (nextCode.data.data.ResultOnDb[0]?.code ?? '') : ''
+  const requestedCode = manualCode?.trim() ? parseDocumentNumber(manualCode, documentYear) : null
+  const invalidManualCode = Boolean(manualCode?.trim() && !requestedCode)
   const [openView, setOpenView] = useState(false)
   const [openDelete, setOpenDelete] = useState(false)
   const [restoreJob, setRestoreJob] = useState<MergePdfJob | null>(null)
@@ -464,16 +482,38 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
           sx={{ flexWrap: 'wrap', gap: 2, '& .MuiCardHeader-action': { m: 0, alignSelf: 'center' } }}
           action={
             !isExport ? (
-              <Stack direction='row' spacing={2} alignItems='flex-end'>
+              <Stack direction='row' spacing={2} alignItems={isImport ? 'flex-start' : 'flex-end'}>
                 {!isGeneral && (
                   <CustomTextField
                     type='number'
                     label='Document year'
                     value={documentYear}
                     disabled={creatingDraft}
-                    onChange={event => setDocumentYear(event.target.value)}
+                    onChange={event => {
+                      setDocumentYear(event.target.value)
+                      setManualCode(null)
+                    }}
                     slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: 2000, max: 2099, step: 1 } }}
                     sx={{ width: 130 }}
+                  />
+                )}
+                {isImport && (
+                  <CustomTextField
+                    label='Document number'
+                    value={manualCode ?? suggestedCode}
+                    placeholder={nextCode.isFetching ? 'Loading…' : 'IYY-NNNN'}
+                    disabled={creatingDraft}
+                    error={invalidManualCode}
+                    helperText={
+                      invalidManualCode
+                        ? 'Use an IYY-NNNN code or enter the number.'
+                        : nextCode.isError && !requestedCode
+                          ? 'Could not load the next number.'
+                          : undefined
+                    }
+                    onChange={event => setManualCode(event.target.value)}
+                    slotProps={{ htmlInput: { maxLength: 16, spellCheck: false } }}
+                    sx={{ width: 185 }}
                   />
                 )}
                 <Button
@@ -481,12 +521,13 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
                   startIcon={<AddIcon />}
                   color='success'
                   className='rounded-3xl'
-                  sx={{ whiteSpace: 'nowrap' }}
+                  sx={{ whiteSpace: 'nowrap', mt: isImport ? 5 : 0 }}
                   loading={creatingDraft}
-                  disabled={!isGeneral && !/^20\d{2}$/.test(documentYear)}
-                  onClick={() => {
-                    if (checkPermission(Number(import.meta.env.VITE_APPLICATION_ID), MENU_ID, 'IS_CREATE'))
-                      onAdd(documentYear)
+                  disabled={!isGeneral && (!validYear || invalidManualCode)}
+                  onClick={async () => {
+                    if (!checkPermission(Number(import.meta.env.VITE_APPLICATION_ID), MENU_ID, 'IS_CREATE')) return
+                    if (await onAdd(documentYear, isImport ? (requestedCode ?? undefined) : undefined))
+                      setManualCode(null)
                   }}
                 >
                   Add New

@@ -138,7 +138,13 @@ export const useMergePdfActions = () => {
     return detail
   }
   return {
-    create: useMutation({ mutationFn: MergePdfServices.create, onSuccess: accept }),
+    create: useMutation({
+      mutationFn: MergePdfServices.create,
+      onSuccess: response => {
+        accept(response)
+        void queryClient.invalidateQueries({ queryKey: [key, 'next-code'] })
+      }
+    }),
     updateHawb: useMutation({ mutationFn: MergePdfServices.updateHawb, onSuccess: accept }),
     updateDeclarationNo: useMutation({ mutationFn: MergePdfServices.updateDeclarationNo, onSuccess: accept }),
     updateExportRecord: useMutation({ mutationFn: MergePdfServices.updateExportRecord, onSuccess: accept }),

@@ -98,6 +98,8 @@ export interface MergePdfDetail {
 
 export interface MergePdfForm {
   year?: string
+  /** Temporary manual Import numbering: IYY-NNNN. */
+  jobCode?: string
   title: string
   reference: string | null
 }

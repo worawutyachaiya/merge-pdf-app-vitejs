@@ -475,14 +475,18 @@ const MergePdfPage = () => {
     window.requestAnimationFrame(() => window.scrollTo({ top: 0 }))
   }
 
-  const createDraft = (year: string) => {
-    if (busy) return
-    void run(async () => {
+  // jobCode: temporary manual Import numbering. Resolves true once the draft exists.
+  const createDraft = async (year: string, jobCode?: string) => {
+    if (busy) return false
+    let didCreate = false
+    await run(async () => {
       const created = firstDetail(
-        await actions.create.mutateAsync({ title: '', reference: null, ...(isGeneral ? {} : { year }) })
+        await actions.create.mutateAsync({ title: '', reference: null, ...(isGeneral ? {} : { year, jobCode }) })
       )
       startEditor(created.job.JOB_ID, 'Add')
+      didCreate = true
     }, 'Draft created')
+    return didCreate
   }
 
   const saveDraft = () =>
