@@ -17,6 +17,7 @@ import dayjs from 'dayjs'
 
 import { useMergePdfDashboardStatusJobs } from '@/_workspace/react-query/hooks/useMergePdf'
 import DialogCloseButton from '@/components/dialogs/DialogCloseButton'
+import { useCheckPermission } from '@/_template/CheckPermission'
 
 import { useDocumentWorkflow } from './DocumentWorkflowContext'
 
@@ -51,7 +52,8 @@ const MergePdfDashboardStatusModal = ({
   onOpen,
   onClose
 }: Props) => {
-  const { MENU_NAME, isExport, isGeneral } = useDocumentWorkflow()
+  const { MENU_ID, MENU_NAME, isExport, isGeneral } = useDocumentWorkflow()
+  const checkPermission = useCheckPermission()
   const { data, isLoading, isError } = useMergePdfDashboardStatusJobs(
     from,
     to,
@@ -66,7 +68,9 @@ const MergePdfDashboardStatusModal = ({
   const hasError = isError || (response !== undefined && !response.Status)
   const statusLabel = status === 'DRAFT' ? 'Draft' : 'Completed'
 
+  // Opening a document edits it, like Edit in Search result.
   const handleOpen = (jobId: number) => {
+    if (!checkPermission(Number(import.meta.env.VITE_APPLICATION_ID), MENU_ID, 'IS_UPDATE')) return
     onClose()
     onOpen(jobId)
   }
