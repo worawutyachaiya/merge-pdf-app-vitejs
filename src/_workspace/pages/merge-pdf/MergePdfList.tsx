@@ -28,14 +28,14 @@ interface Props {
 }
 
 const InnerList = ({ onOpen, onAdd, creatingDraft, refreshVersion }: Props) => {
-  const { MENU_ID, isGeneral, isExport } = useDocumentWorkflow()
+  const { MENU_ID, isGeneral, isExportFamily } = useDocumentWorkflow()
   const { setIsEnableFetching } = useDxContext()
   const [appliedSearchFilters, setAppliedSearchFilters] = useState<MergePdfListValues['searchFilters'] | null>(null)
   const [profileSaveRequest, setProfileSaveRequest] = useState(0)
   const methods = useForm<MergePdfListValues>({
     resolver: zodResolver(mergePdfListSchema),
     defaultValues: async () => {
-      const values = await fetchMergePdfListValues(MENU_ID, isGeneral, isExport)
+      const values = await fetchMergePdfListValues(MENU_ID, isGeneral, isExportFamily)
       setAppliedSearchFilters(values.searchFilters)
       return values
     }

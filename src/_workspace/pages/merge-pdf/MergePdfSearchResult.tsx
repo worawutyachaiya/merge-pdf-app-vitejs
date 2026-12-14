@@ -59,6 +59,7 @@ import ExportRecordImport from '../export-control/ExportRecordImport'
 import ExportInvoiceCell from '../export-control/ExportInvoiceCell'
 import ExportRecordEditModal from '../export-control/ExportRecordEditModal'
 import DeclarationNoEditModal from '../export-control/DeclarationNoEditModal'
+import { bodyTextWidth, fitColumnWidth } from './columnWidth'
 
 interface Props {
   onOpen: (jobId: number) => void
@@ -68,7 +69,7 @@ interface Props {
 }
 
 const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: Props) => {
-  const { MENU_ID, isGeneral, isExport } = useDocumentWorkflow()
+  const { MENU_ID, isGeneral, isExport, isExportFamily, codePattern } = useDocumentWorkflow()
   const { isEnableFetching, setIsEnableFetching, pagination, setPagination } = useDxContext()
   const { control, getValues, setValue } = useFormContext<MergePdfListValues>()
   const checkPermission = useCheckPermission()
@@ -86,7 +87,7 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
     () => (isGeneral ? [] : documentStatusColumns(settings?.data.Status ? settings.data.ResultOnDb : [])),
     [settings, isGeneral]
   )
-  // Import codes run per year (I26-0001, I26-0002, ...).
+  // Annual codes run per year (Import I26-0001, Export Document ED26-0001, Domestics D26-0001).
   const [documentYear, setDocumentYear] = useState(() =>
     new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', year: 'numeric' }).format(new Date())
   )
@@ -192,262 +193,266 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
     setValue('searchResults.columnFilterFns', columnFilterFns)
   }, [columnFilters, sorting, density, columnVisibility, columnPinning, columnOrder, columnFilterFns, setValue])
 
-  const columns = useMemo<MRT_ColumnDef<MergePdfJob>[]>(
-    () =>
-      (
-        [
-          {
-            accessorKey: 'STATUS',
-            header: 'STATUS',
-            size: 140,
-            enableColumnFilter: false,
-            Cell: ({ row }) => (
-              <Chip
+  const columns = useMemo<MRT_ColumnDef<MergePdfJob>[]>(() => {
+    // Export Documents: each header shows in full on one line (measured text plus its sort, drag and menu
+    // icons), and the column is at least as wide as its usual content. Import keeps its layout.
+    const fit = (header: string, contentWidth: number, importWidth: number, sort = true) =>
+      isExportFamily ? fitColumnWidth(header, contentWidth, { sort }) : importWidth
+    const contentWidth = (sample: string, extra = 0) => bodyTextWidth(sample) + 28 + extra
+    return (
+      [
+        {
+          accessorKey: 'STATUS',
+          header: 'STATUS',
+          size: fit('STATUS', 95, 140),
+          enableColumnFilter: false,
+          Cell: ({ row }) => (
+            <Chip
+              size='small'
+              variant='tonal'
+              color={row.original.INUSE === 0 ? 'error' : row.original.STATUS === 'COMPLETED' ? 'success' : 'warning'}
+              label={
+                row.original.INUSE === 0
+                  ? 'Cancelled'
+                  : row.original.STATUS === 'COMPLETED'
+                    ? 'Completed'
+                    : row.original.STATUS === 'DRAFT'
+                      ? 'Draft'
+                      : 'Completing'
+              }
+            />
+          )
+        },
+        {
+          accessorKey: 'OUTPUT_FILE_NAME',
+          header: 'PDF FILE',
+          size: fit('PDF FILE', isExport ? 240 : contentWidth('ED26-0001.pdf'), 180, false),
+          enableSorting: false,
+          enableColumnFilter: false,
+          Cell: ({ row }) =>
+            row.original.OUTPUT_FILE_NAME ? (
+              <Button
+                onClick={() => {
+                  setPreviewJob(row.original)
+                }}
                 size='small'
-                variant='tonal'
-                color={row.original.INUSE === 0 ? 'error' : row.original.STATUS === 'COMPLETED' ? 'success' : 'warning'}
-                label={
-                  row.original.INUSE === 0
-                    ? 'Cancelled'
-                    : row.original.STATUS === 'COMPLETED'
-                      ? 'Completed'
-                      : row.original.STATUS === 'DRAFT'
-                        ? 'Draft'
-                        : 'Completing'
-                }
-              />
+                title={row.original.OUTPUT_FILE_NAME}
+                sx={{ maxWidth: '100%', minWidth: 0 }}
+                disabled={row.original.INUSE === 0}
+                startIcon={<i className='tabler-folder-open' />}
+              >
+                <Typography component='span' variant='inherit' noWrap>
+                  {row.original.OUTPUT_FILE_NAME}
+                </Typography>
+              </Button>
+            ) : (
+              '-'
             )
-          },
-          {
-            accessorKey: 'OUTPUT_FILE_NAME',
-            header: 'PDF FILE',
-            size: 180,
-            enableSorting: false,
-            enableColumnFilter: false,
-            Cell: ({ row }) =>
-              row.original.OUTPUT_FILE_NAME ? (
-                <Button
-                  onClick={() => {
-                    setPreviewJob(row.original)
-                  }}
-                  size='small'
-                  title={row.original.OUTPUT_FILE_NAME}
-                  sx={{ maxWidth: '100%', minWidth: 0 }}
-                  disabled={row.original.INUSE === 0}
-                  startIcon={<i className='tabler-folder-open' />}
+        },
+        {
+          accessorKey: 'JOB_TITLE',
+          header: isExport ? 'INDEX' : 'DOCUMENT NAME',
+          size: isExport
+            ? fit('INDEX', contentWidth('E26-0000'), 240)
+            : fit('DOCUMENT NAME', contentWidth('ED26-0000'), 240),
+          filterVariant: 'text',
+          columnFilterModeOptions: ['contains'],
+          filterFn: 'contains',
+          Cell: ({ row }) => (codePattern?.test(row.original.JOB_CODE) ? row.original.JOB_CODE : row.original.JOB_TITLE)
+        },
+        {
+          accessorKey: 'HAWB',
+          header: 'HAWB',
+          size: fit('HAWB', contentWidth('8601 0205 1530', 32), 190, false),
+          minSize: 85,
+          enableSorting: false,
+          enableColumnFilter: false,
+          Cell: ({ row }) => {
+            const job = row.original
+            return (
+              <Stack direction='row' alignItems='center' spacing={1} sx={{ minWidth: 0, width: '100%' }}>
+                <Typography
+                  component='span'
+                  variant='inherit'
+                  noWrap
+                  sx={{ flex: 1, minWidth: 0 }}
+                  title={job.HAWB ?? undefined}
                 >
-                  <Typography component='span' variant='inherit' noWrap>
-                    {row.original.OUTPUT_FILE_NAME}
-                  </Typography>
-                </Button>
-              ) : (
-                '-'
-              )
-          },
-          {
-            accessorKey: 'JOB_TITLE',
-            header: isExport ? 'INDEX' : 'DOCUMENT NAME',
-            size: 240,
-            filterVariant: 'text',
-            columnFilterModeOptions: ['contains'],
-            filterFn: 'contains',
-            Cell: ({ row }) =>
-              !isGeneral && /^I\d{2}-\d{4,}$/.test(row.original.JOB_CODE)
-                ? row.original.JOB_CODE
-                : row.original.JOB_TITLE
-          },
-          {
-            accessorKey: 'HAWB',
-            header: 'HAWB',
-            size: 190,
-            minSize: 85,
-            enableSorting: false,
-            enableColumnFilter: false,
-            Cell: ({ row }) => {
-              const job = row.original
-              return (
-                <Stack direction='row' alignItems='center' spacing={1} sx={{ minWidth: 0, width: '100%' }}>
-                  <Typography
-                    component='span'
-                    variant='inherit'
-                    noWrap
-                    sx={{ flex: 1, minWidth: 0 }}
-                    title={job.HAWB ?? undefined}
-                  >
-                    {job.HAWB || '—'}
-                  </Typography>
-                  {canEditHawb && job.INUSE === 1 && job.STATUS !== 'COMPLETING' && (
-                    <Tooltip title='Edit HAWB'>
-                      <IconButton
-                        size='small'
-                        aria-label={`Edit HAWB for ${job.JOB_TITLE}`}
-                        onClick={() => {
-                          setHawbError('')
-                          setHawbEdit({ job, value: job.HAWB ?? '' })
-                        }}
-                      >
-                        <i className='tabler-edit' />
-                      </IconButton>
-                    </Tooltip>
-                  )}
-                  {canEditExport && job.INUSE === 1 && job.STATUS === 'DRAFT' && (
-                    <Tooltip title='Edit HAWB / Invoice'>
-                      <IconButton
-                        size='small'
-                        aria-label={`Edit Export details for ${job.JOB_TITLE}`}
-                        onClick={() => setExportEdit(job)}
-                      >
-                        <i className='tabler-edit' />
-                      </IconButton>
-                    </Tooltip>
-                  )}
-                </Stack>
-              )
-            }
-          },
-          ...(isExport
-            ? [
-                {
-                  accessorKey: 'EXPORT_INVOICE',
-                  header: 'INVOICE',
-                  size: 260,
-                  minSize: 180,
-                  maxSize: 320,
-                  enableSorting: false,
-                  enableColumnFilter: false,
-                  Cell: ({ row }) => <ExportInvoiceCell value={row.original.EXPORT_INVOICE} />
-                } as MRT_ColumnDef<MergePdfJob>,
-                {
-                  accessorKey: 'DECLARATION_NO',
-                  header: 'เลขที่ใบขน',
-                  size: 190,
-                  minSize: 120,
-                  enableSorting: false,
-                  enableColumnFilter: false,
-                  Cell: ({ row }) => {
-                    const job = row.original
-                    const hint =
-                      job.DECLARATION_NO_SOURCE === 'MANUAL'
-                        ? 'Entered manually'
-                        : job.DECLARATION_NO_SOURCE === 'PDF'
-                          ? 'Read from the ใบขน Status04 PDF'
-                          : 'Not found in the ใบขน Status04 PDF (e.g. scanned PDF or no ใบขน yet)'
-                    return (
-                      <Stack direction='row' alignItems='center' spacing={1} sx={{ minWidth: 0, width: '100%' }}>
-                        <Tooltip title={job.INUSE === 1 ? hint : ''}>
-                          <Typography
-                            component='span'
-                            variant='inherit'
-                            noWrap
-                            sx={{ flex: 1, minWidth: 0 }}
-                            color={job.DECLARATION_NO ? undefined : 'text.disabled'}
-                          >
-                            {job.DECLARATION_NO || (job.INUSE === 1 ? 'Not found' : '—')}
-                            {job.DECLARATION_NO_SOURCE === 'MANUAL' && (
-                              <Typography component='span' variant='caption' color='text.secondary'>
-                                {' '}
-                                (manual)
-                              </Typography>
-                            )}
-                          </Typography>
-                        </Tooltip>
-                        {canEditExport && job.INUSE === 1 && job.STATUS !== 'COMPLETING' && (
-                          <Tooltip title='Edit Declaration No.'>
-                            <IconButton
-                              size='small'
-                              aria-label={`Edit Declaration No. for ${job.JOB_TITLE}`}
-                              onClick={() => setDeclarationEdit(job)}
-                            >
-                              <i className='tabler-edit' />
-                            </IconButton>
-                          </Tooltip>
-                        )}
-                      </Stack>
-                    )
-                  }
-                } as MRT_ColumnDef<MergePdfJob>
-              ]
-            : []),
-          ...categoryColumns.map<MRT_ColumnDef<MergePdfJob>>(category => ({
-            id: category.id,
-            header: category.name,
-            accessorFn: job => job.DOCUMENT_PAGE_COUNTS?.[category.categoryId],
-            size: Math.max(75, Math.min(220, category.name.length * 8 + 24)),
-            minSize: 55,
-            grow: false,
-            enableSorting: false,
-            enableColumnFilter: false,
-            enableColumnActions: false,
-            enableColumnOrdering: false,
-            muiTableHeadCellProps: { align: 'center' },
-            muiTableBodyCellProps: { align: 'center' },
-            Cell: ({ row }) => {
-              const counts = row.original.DOCUMENT_PAGE_COUNTS
-              const count = counts ? (counts[category.categoryId] ?? 0) : undefined
-              const indicator = (
-                <DocumentStatusIndicator required={category.required} name={category.name} pageCount={count} />
-              )
-              return (count ?? 0) > 0 && row.original.INUSE === 1 ? (
-                <IconButton
-                  size='small'
-                  aria-label={`View ${category.name} for ${row.original.JOB_TITLE}`}
-                  onClick={() =>
-                    setCategoryPreview({ job: row.original, categoryId: category.categoryId, name: category.name })
-                  }
-                >
-                  {indicator}
-                </IconButton>
-              ) : (
-                indicator
-              )
-            }
-          })),
-          {
-            accessorKey: 'REVISION_NO',
-            header: 'REVISION',
-            size: 150,
-            enableSorting: false,
-            enableColumnFilter: false,
-            Cell: ({ row }) => (row.original.REVISION_NO > 0 ? row.original.REVISION_NO : '-')
-          },
-          { accessorKey: 'DOCUMENT_COUNT', header: 'FILES', size: 155, enableColumnFilter: false },
-          { accessorKey: 'PAGE_COUNT', header: 'PAGES', size: 155, enableColumnFilter: false },
-          {
-            accessorKey: 'CREATE_DATE',
-            header: 'CREATE DATE',
-            size: 190,
-            enableColumnFilter: false,
-            Cell: ({ row }) =>
-              row.original.CREATE_DATE ? dayjs(row.original.CREATE_DATE).format('DD-MMM-YYYY HH:mm:ss') : '-'
-          },
-          {
-            accessorKey: 'CREATE_BY',
-            header: 'CREATE BY',
-            size: 160,
-            filterVariant: 'text',
-            columnFilterModeOptions: ['contains'],
-            filterFn: 'contains',
-            Cell: ({ row }) => row.original.CREATE_BY ?? '-'
-          },
-          {
-            accessorKey: 'UPDATE_DATE',
-            header: 'UPDATE DATE',
-            size: 190,
-            enableColumnFilter: false,
-            Cell: ({ row }) => dayjs(row.original.UPDATE_DATE).format('DD-MMM-YYYY HH:mm:ss')
-          },
-          {
-            accessorKey: 'UPDATE_BY',
-            header: 'UPDATE BY',
-            size: 160,
-            filterVariant: 'text',
-            columnFilterModeOptions: ['contains'],
-            filterFn: 'contains'
+                  {job.HAWB || '—'}
+                </Typography>
+                {canEditHawb && job.INUSE === 1 && job.STATUS !== 'COMPLETING' && (
+                  <Tooltip title='Edit HAWB'>
+                    <IconButton
+                      size='small'
+                      aria-label={`Edit HAWB for ${job.JOB_TITLE}`}
+                      onClick={() => {
+                        setHawbError('')
+                        setHawbEdit({ job, value: job.HAWB ?? '' })
+                      }}
+                    >
+                      <i className='tabler-edit' />
+                    </IconButton>
+                  </Tooltip>
+                )}
+                {canEditExport && job.INUSE === 1 && job.STATUS === 'DRAFT' && (
+                  <Tooltip title='Edit HAWB / Invoice'>
+                    <IconButton
+                      size='small'
+                      aria-label={`Edit Export details for ${job.JOB_TITLE}`}
+                      onClick={() => setExportEdit(job)}
+                    >
+                      <i className='tabler-edit' />
+                    </IconButton>
+                  </Tooltip>
+                )}
+              </Stack>
+            )
           }
-        ] as MRT_ColumnDef<MergePdfJob>[]
-      ).filter(column => !isGeneral || column.accessorKey !== 'HAWB'),
-    [canEditHawb, canEditExport, categoryColumns, isGeneral, isExport]
-  )
+        },
+        ...(isExport
+          ? [
+              {
+                accessorKey: 'EXPORT_INVOICE',
+                header: 'INVOICE',
+                size: fit('INVOICE', contentWidth('SP1-OKA2612001 +1 more'), 260, false),
+                minSize: 180,
+                maxSize: 320,
+                enableSorting: false,
+                enableColumnFilter: false,
+                Cell: ({ row }) => <ExportInvoiceCell value={row.original.EXPORT_INVOICE} />
+              } as MRT_ColumnDef<MergePdfJob>,
+              {
+                accessorKey: 'DECLARATION_NO',
+                header: 'เลขที่ใบขน',
+                size: fit('เลขที่ใบขน', contentWidth('A0271690815465', 32), 190, false),
+                minSize: 120,
+                enableSorting: false,
+                enableColumnFilter: false,
+                Cell: ({ row }) => {
+                  const job = row.original
+                  const hint =
+                    job.DECLARATION_NO_SOURCE === 'MANUAL'
+                      ? 'Entered manually'
+                      : job.DECLARATION_NO_SOURCE === 'PDF'
+                        ? 'Read from the ใบขน Status04 PDF'
+                        : 'Not found in the ใบขน Status04 PDF (e.g. scanned PDF or no ใบขน yet)'
+                  return (
+                    <Stack direction='row' alignItems='center' spacing={1} sx={{ minWidth: 0, width: '100%' }}>
+                      <Tooltip title={job.INUSE === 1 ? hint : ''}>
+                        <Typography
+                          component='span'
+                          variant='inherit'
+                          noWrap
+                          sx={{ flex: 1, minWidth: 0 }}
+                          color={job.DECLARATION_NO ? undefined : 'text.disabled'}
+                        >
+                          {job.DECLARATION_NO || (job.INUSE === 1 ? 'Not found' : '—')}
+                          {job.DECLARATION_NO_SOURCE === 'MANUAL' && (
+                            <Typography component='span' variant='caption' color='text.secondary'>
+                              {' '}
+                              (manual)
+                            </Typography>
+                          )}
+                        </Typography>
+                      </Tooltip>
+                      {canEditExport && job.INUSE === 1 && job.STATUS !== 'COMPLETING' && (
+                        <Tooltip title='Edit Declaration No.'>
+                          <IconButton
+                            size='small'
+                            aria-label={`Edit Declaration No. for ${job.JOB_TITLE}`}
+                            onClick={() => setDeclarationEdit(job)}
+                          >
+                            <i className='tabler-edit' />
+                          </IconButton>
+                        </Tooltip>
+                      )}
+                    </Stack>
+                  )
+                }
+              } as MRT_ColumnDef<MergePdfJob>
+            ]
+          : []),
+        ...categoryColumns.map<MRT_ColumnDef<MergePdfJob>>(category => ({
+          id: category.id,
+          header: category.name,
+          accessorFn: job => job.DOCUMENT_PAGE_COUNTS?.[category.categoryId],
+          size: isExportFamily
+            ? fitColumnWidth(category.name, 0, { drag: false, menu: false })
+            : Math.max(75, Math.min(220, category.name.length * 8 + 24)),
+          minSize: 55,
+          grow: false,
+          enableSorting: false,
+          enableColumnFilter: false,
+          enableColumnActions: false,
+          enableColumnOrdering: false,
+          muiTableHeadCellProps: { align: 'center' },
+          muiTableBodyCellProps: { align: 'center' },
+          Cell: ({ row }) => {
+            const counts = row.original.DOCUMENT_PAGE_COUNTS
+            const count = counts ? (counts[category.categoryId] ?? 0) : undefined
+            const indicator = (
+              <DocumentStatusIndicator required={category.required} name={category.name} pageCount={count} />
+            )
+            return (count ?? 0) > 0 && row.original.INUSE === 1 ? (
+              <IconButton
+                size='small'
+                aria-label={`View ${category.name} for ${row.original.JOB_TITLE}`}
+                onClick={() =>
+                  setCategoryPreview({ job: row.original, categoryId: category.categoryId, name: category.name })
+                }
+              >
+                {indicator}
+              </IconButton>
+            ) : (
+              indicator
+            )
+          }
+        })),
+        {
+          accessorKey: 'REVISION_NO',
+          header: 'REVISION',
+          size: fit('REVISION', 0, 150, false),
+          enableSorting: false,
+          enableColumnFilter: false,
+          Cell: ({ row }) => (row.original.REVISION_NO > 0 ? row.original.REVISION_NO : '-')
+        },
+        { accessorKey: 'DOCUMENT_COUNT', header: 'FILES', size: fit('FILES', 0, 155), enableColumnFilter: false },
+        { accessorKey: 'PAGE_COUNT', header: 'PAGES', size: fit('PAGES', 0, 155), enableColumnFilter: false },
+        {
+          accessorKey: 'CREATE_DATE',
+          header: 'CREATE DATE',
+          size: fit('CREATE DATE', contentWidth('30-Dec-2026 23:59:59'), 190),
+          enableColumnFilter: false,
+          Cell: ({ row }) =>
+            row.original.CREATE_DATE ? dayjs(row.original.CREATE_DATE).format('DD-MMM-YYYY HH:mm:ss') : '-'
+        },
+        {
+          accessorKey: 'CREATE_BY',
+          header: 'CREATE BY',
+          size: fit('CREATE BY', contentWidth('S00000'), 160),
+          filterVariant: 'text',
+          columnFilterModeOptions: ['contains'],
+          filterFn: 'contains',
+          Cell: ({ row }) => row.original.CREATE_BY ?? '-'
+        },
+        {
+          accessorKey: 'UPDATE_DATE',
+          header: 'UPDATE DATE',
+          size: fit('UPDATE DATE', contentWidth('30-Dec-2026 23:59:59'), 190),
+          enableColumnFilter: false,
+          Cell: ({ row }) => dayjs(row.original.UPDATE_DATE).format('DD-MMM-YYYY HH:mm:ss')
+        },
+        {
+          accessorKey: 'UPDATE_BY',
+          header: 'UPDATE BY',
+          size: fit('UPDATE BY', contentWidth('S00000'), 160),
+          filterVariant: 'text',
+          columnFilterModeOptions: ['contains'],
+          filterFn: 'contains'
+        }
+      ] as MRT_ColumnDef<MergePdfJob>[]
+    ).filter(column => !isGeneral || column.accessorKey !== 'HAWB')
+  }, [canEditHawb, canEditExport, categoryColumns, isGeneral, isExport, isExportFamily, codePattern])
 
   return (
     <>

@@ -7,6 +7,12 @@ import { MENU_ID as SETTINGS_MENU_ID } from '@/_workspace/pages/settings/env'
 import {
   MENU_ID as EXPORT_MENU_ID,
   MENU_NAME as EXPORT_MENU_NAME,
+  PARENT_MENU_ID as EXPORT_PARENT_MENU_ID,
+  PARENT_MENU_NAME as EXPORT_PARENT_MENU_NAME,
+  DOCUMENT_MENU_ID as EXPORT_DOCUMENT_MENU_ID,
+  DOCUMENT_MENU_NAME as EXPORT_DOCUMENT_MENU_NAME,
+  DOMESTICS_MENU_ID as EXPORT_DOMESTICS_MENU_ID,
+  DOMESTICS_MENU_NAME as EXPORT_DOMESTICS_MENU_NAME,
   SETTINGS_MENU_ID as EXPORT_SETTINGS_MENU_ID
 } from '@/_workspace/pages/export-control/env'
 
@@ -26,7 +32,16 @@ const verticalMenuData = (dictionary: Awaited<ReturnType<typeof getDictionary>>)
     href: '/settings'
   },
   { label: dictionary.navigation.exportControl, isSection: true, children: [] },
-  { id: EXPORT_MENU_ID, label: EXPORT_MENU_NAME, icon: 'tabler-file-export', href: '/export-control/combination' },
+  {
+    id: EXPORT_PARENT_MENU_ID,
+    label: EXPORT_PARENT_MENU_NAME,
+    icon: 'tabler-file-export',
+    children: [
+      { id: EXPORT_MENU_ID, label: EXPORT_MENU_NAME, icon: 'tabler-circle', href: '/export-control/combination' },
+      { id: EXPORT_DOCUMENT_MENU_ID, label: EXPORT_DOCUMENT_MENU_NAME, icon: 'tabler-circle', href: '/export-control/document' },
+      { id: EXPORT_DOMESTICS_MENU_ID, label: EXPORT_DOMESTICS_MENU_NAME, icon: 'tabler-circle', href: '/export-control/domestics' }
+    ]
+  },
   {
     id: EXPORT_SETTINGS_MENU_ID,
     label: dictionary.navigation.settings,

@@ -7,7 +7,11 @@ import UserProfileSettingProgramServices from '@/services/common-system/UserProf
 import type { UserProfileSettingProgramI } from '@/types/common-system/UserProfileSettingProgram'
 import { getUserData } from '@/utils/user-profile/userLoginProfile'
 import { resolveColumnOrder } from './columnOrder'
-import { generalDocumentColumnOrder, generalDocumentColumnVisibility, generalDocumentLayout } from '../general-documents/listLayout'
+import {
+  generalDocumentColumnOrder,
+  generalDocumentColumnVisibility,
+  generalDocumentLayout
+} from '../general-documents/listLayout'
 
 export const mergePdfStatusOptions = [
   { value: 'DRAFT' as const, label: 'Draft' },
@@ -67,7 +71,11 @@ export const mergePdfListSchema = z.object({
 
 export type MergePdfListValues = z.infer<typeof mergePdfListSchema>
 
-const defaultListValues = (isGeneral = false, isExport = false): MergePdfListValues => ({
+// Export Documents (Oversea, Document, Domestics) open with a plain table: no sort, no pinned column.
+// Oversea then lists by INDEX newest first, Document/Domestics by update date (see MergePdfSearchResult).
+const EXPORT_LAYOUT_VERSION = 6
+
+const defaultListValues = (isGeneral = false, isExportFamily = false): MergePdfListValues => ({
   searchFilters: {
     documentName: '',
     hawb: '',
@@ -87,12 +95,13 @@ const defaultListValues = (isGeneral = false, isExport = false): MergePdfListVal
   searchResults: {
     pageSize: 10,
     columnFilters: [],
-    // Export has no visible sort by default: the API then lists by INDEX, newest first (see MergePdfSearchResult).
-    sorting: isExport ? [] : [{ id: 'UPDATE_DATE', desc: true }],
-    ...(isExport ? { exportSortingVersion: 2 } : {}),
+    sorting: isExportFamily ? [] : [{ id: 'UPDATE_DATE', desc: true }],
+    ...(isExportFamily ? { exportSortingVersion: EXPORT_LAYOUT_VERSION } : {}),
     density: 'compact',
-    columnVisibility: isGeneral ? generalDocumentColumnVisibility : Object.fromEntries(columns.map(column => [column, true])),
-    columnPinning: { left: ['mrt-row-actions'], right: [] },
+    columnVisibility: isGeneral
+      ? generalDocumentColumnVisibility
+      : Object.fromEntries(columns.map(column => [column, true])),
+    columnPinning: { left: isExportFamily ? [] : ['mrt-row-actions'], right: [] },
     columnOrder: Array.from(isGeneral ? generalDocumentColumnOrder : columns),
     columnSizing: {},
     columnOrderVersion: isGeneral ? 2 : 1,
@@ -113,9 +122,9 @@ const defaultListValues = (isGeneral = false, isExport = false): MergePdfListVal
 export const fetchMergePdfListValues = async (
   menuId: number,
   isGeneral = false,
-  isExport = false
+  isExportFamily = false
 ): Promise<MergePdfListValues> => {
-  const defaults = defaultListValues(isGeneral, isExport)
+  const defaults = defaultListValues(isGeneral, isExportFamily)
   if (menuId <= 0) return defaults
 
   try {
@@ -133,11 +142,7 @@ export const fetchMergePdfListValues = async (
 
     const currentColumns = new Set<string>(columns)
     const needsColumnOrderMigration = (saved.searchResults?.columnOrderVersion ?? 0) < 1
-    const columnOrder = resolveColumnOrder(
-      saved.searchResults?.columnOrder ?? [],
-      columns,
-      needsColumnOrderMigration
-    )
+    const columnOrder = resolveColumnOrder(saved.searchResults?.columnOrder ?? [], columns, needsColumnOrderMigration)
     return {
       searchFilters: {
         ...defaults.searchFilters,
@@ -159,13 +164,20 @@ export const fetchMergePdfListValues = async (
           currentColumns.has(filter.id)
         ),
         columnOrder,
-        columnSizing: Object.fromEntries(Object.entries(saved.searchResults?.columnSizing ?? {}).filter(
-          ([, width]) => typeof width === 'number' && Number.isFinite(width) && width > 0
-        )),
+        columnSizing: Object.fromEntries(
+          Object.entries(saved.searchResults?.columnSizing ?? {}).filter(
+            ([, width]) => typeof width === 'number' && Number.isFinite(width) && width > 0
+          )
+        ),
         columnOrderVersion: 1,
-        // Export starts with no sort column (INDEX newest first). Applied once to saved profiles; users may sort afterwards.
-        ...(isExport && (saved.searchResults?.exportSortingVersion ?? 0) < 2
-          ? { sorting: defaults.searchResults.sorting, exportSortingVersion: 2 }
+        // Export: reset sort, pinning and widths once on saved profiles; users may change them afterwards.
+        ...(isExportFamily && (saved.searchResults?.exportSortingVersion ?? 0) < EXPORT_LAYOUT_VERSION
+          ? {
+              sorting: defaults.searchResults.sorting,
+              columnPinning: defaults.searchResults.columnPinning,
+              columnSizing: {},
+              exportSortingVersion: EXPORT_LAYOUT_VERSION
+            }
           : {}),
         needsColumnOrderMigration,
         columnVisibility: { ...defaults.searchResults.columnVisibility, ...saved.searchResults?.columnVisibility },

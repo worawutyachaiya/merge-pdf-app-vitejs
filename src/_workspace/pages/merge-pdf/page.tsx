@@ -127,6 +127,9 @@ const MergePdfPage = () => {
     settingsServices,
     isGeneral,
     isExport,
+    isExportFamily,
+    requiresEntryStatus04,
+    codePattern,
     MENU_NAME,
     breadcrumbNavigation
   } = useDocumentWorkflow()
@@ -140,7 +143,7 @@ const MergePdfPage = () => {
   const categoryQuery = useDocumentOrder(!isGeneral)
   const categories = isGeneral ? [] : categoryQuery.data?.data.Status ? categoryQuery.data.data.ResultOnDb : undefined
   const enabledCategories = categories?.filter(category => category.IS_ENABLED === 1) ?? []
-  const standardImportTypes = isExport ? enabledCategories.map(category => category.CATEGORY_ID) : [1, 2, 4, 9]
+  const standardImportTypes = isExportFamily ? enabledCategories.map(category => category.CATEGORY_ID) : [1, 2, 4, 9]
   const categoryNames = new Map(categories?.map(category => [category.CATEGORY_ID, category.CATEGORY_NAME]))
   const categoryPositions = categoryRanks(categories ?? [])
   const [editorMode, setEditorMode] = useState<'Add' | 'Edit' | null>(null)
@@ -393,9 +396,10 @@ const MergePdfPage = () => {
         category =>
           !category.REQUIRED_FOR_COMPLETE || detail.pages.some(page => page.CATEGORY_ID === category.CATEGORY_ID)
       ) &&
-        detail.documents
-          .filter(document => importEntryDocumentIds.has(document.DOCUMENT_ID))
-          .every(document => document.ENTRY_STATUS_CODE === '04')))
+        (!requiresEntryStatus04 ||
+          detail.documents
+            .filter(document => importEntryDocumentIds.has(document.DOCUMENT_ID))
+            .every(document => document.ENTRY_STATUS_CODE === '04'))))
   const hasCompleted =
     !!detail &&
     (detail.job.STATUS === 'COMPLETED' ||
@@ -921,7 +925,7 @@ const MergePdfPage = () => {
                       slotProps={{ input: { sx: { height: 44 } }, htmlInput: { maxLength: 255 } }}
                       value={
                         detail
-                          ? !isGeneral && /^I\d{2}-\d{4,}$/.test(detail.job.JOB_CODE)
+                          ? codePattern?.test(detail.job.JOB_CODE)
                             ? detail.job.JOB_CODE
                             : detail.job.JOB_TITLE
                           : ''
@@ -1084,7 +1088,7 @@ const MergePdfPage = () => {
                                           )
                                         }
                                       >
-                                        {isExport
+                                        {isExportFamily
                                           ? `Set first ${standardImportTypes.length} types`
                                           : 'Set first 4 types'}
                                       </Button>

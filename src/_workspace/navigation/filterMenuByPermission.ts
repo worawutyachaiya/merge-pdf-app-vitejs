@@ -18,6 +18,15 @@ export const filterMenuByPermission = (
   }
   collectIds(permissions)
 
+  // A parent menu (like masterdata's) shows only its permitted children, and only when it has one.
+  const permitted = (item: VerticalMenuDataType): VerticalMenuDataType | undefined => {
+    if ('children' in item && Array.isArray(item.children)) {
+      const children = (item.children as VerticalMenuDataType[]).flatMap(child => permitted(child) ?? [])
+      return children.length ? ({ ...item, children } as VerticalMenuDataType) : undefined
+    }
+    return 'id' in item && typeof item.id === 'number' && allowedIds.has(item.id) ? item : undefined
+  }
+
   const menu: VerticalMenuDataType[] = []
   let pendingSection: VerticalMenuDataType | undefined
   for (const item of items) {
@@ -25,14 +34,15 @@ export const filterMenuByPermission = (
       pendingSection = item
       continue
     }
-    if (!('id' in item) || typeof item.id !== 'number' || !allowedIds.has(item.id)) continue
+    const allowed = permitted(item)
+    if (!allowed) continue
     // Section markers follow the company template's flat menu structure.
     // Add the heading only when its first permitted menu is found.
     if (pendingSection) {
       menu.push(pendingSection)
       pendingSection = undefined
     }
-    menu.push(item)
+    menu.push(allowed)
   }
   return menu
 }
