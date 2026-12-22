@@ -18,6 +18,7 @@ import {
   Typography
 } from '@mui/material'
 import type { MRT_ColumnDef } from 'material-react-table'
+import { useDropzone } from 'react-dropzone'
 import { useCheckPermission } from '@/_template/CheckPermission'
 import { useDocumentWorkflow } from '../merge-pdf/DocumentWorkflowContext'
 import type { ExportRecordImportResult, ExportRecordPreview } from '@/_workspace/types/merge-pdf/ExportRecord'
@@ -25,6 +26,7 @@ import DialogCloseButton from '@/components/dialogs/DialogCloseButton'
 import Transition from '@/components/TransitionDialog'
 import ExportRecordIssues from './ExportRecordIssues'
 import ExportRecordTable from './ExportRecordTable'
+import { droppedWorkbook } from './exportRecordDrop'
 
 type Draft = ExportRecordPreview['drafts'][number]
 
@@ -190,6 +192,20 @@ export default function ExportRecordImport() {
       setDownloadingTemplate(false)
     }
   }
+  const { getRootProps, isDragActive } = useDropzone({
+    noClick: true,
+    noKeyboard: true,
+    disabled: busy || !!result,
+    onDrop: (accepted, rejected) => {
+      const picked = droppedWorkbook([...accepted, ...rejected.map(item => item.file)])
+      if ('error' in picked) {
+        reset()
+        setError(picked.error)
+        return
+      }
+      void selectFile(picked.file)
+    }
+  })
   const close = () => {
     if (!busy) {
       setOpen(false)
@@ -241,7 +257,17 @@ export default function ExportRecordImport() {
             <i className='tabler-x' />
           </DialogCloseButton>
         </DialogTitle>
-        <DialogContent sx={{ overflowX: 'hidden', minHeight: 0 }}>
+        <DialogContent
+          {...getRootProps()}
+          sx={{
+            overflowX: 'hidden',
+            minHeight: 0,
+            position: 'relative',
+            outline: isDragActive ? '2px dashed var(--mui-palette-success-main)' : 'none',
+            outlineOffset: -8,
+            bgcolor: isDragActive ? 'action.hover' : undefined
+          }}
+        >
           <Stack spacing={3} sx={{ minWidth: 0, minHeight: 0, height: preview && !result ? '100%' : undefined }}>
             <Stack direction='row' alignItems='center' useFlexGap flexWrap='wrap' spacing={2} sx={{ flexShrink: 0 }}>
               <Button variant='outlined' disabled={busy || !!result} onClick={() => input.current?.click()}>
@@ -263,9 +289,13 @@ export default function ExportRecordImport() {
                 disabled={busy || !!result}
                 onChange={event => void selectFile(event.target.files?.[0])}
               />
-              {file && (
+              {file ? (
                 <Typography variant='body2' color='text.secondary' sx={{ overflowWrap: 'anywhere' }}>
                   {file.name}
+                </Typography>
+              ) : (
+                <Typography variant='body2' color='text.secondary'>
+                  {isDragActive ? 'Drop the Excel file to read it' : 'or drag an .xlsx file into this window'}
                 </Typography>
               )}
             </Stack>
