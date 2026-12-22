@@ -82,3 +82,10 @@ export interface ExportRecordImportResult {
   completed: number
   cancelled: number
 }
+
+export interface ExportBulkUploadResult {
+  index: string
+  jobId: number
+  fileName: string
+  pageCount: number
+}

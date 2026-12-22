@@ -71,6 +71,9 @@ export interface MergePdfPage {
   SOURCE_PAGE_NUMBER: number
   ROTATION_DEGREES: number
   DESKEW_DEGREES: number
+  CONTENT_SCALE_PERCENT?: number | null
+  CONTENT_OFFSET_X?: number | null
+  CONTENT_OFFSET_Y?: number | null
   SORT_ORDER: number
   CATEGORY_ID: number
   CLASSIFICATION_SOURCE: 'AUTO_TEXT' | 'AUTO_OCR' | 'FILENAME' | 'UNKNOWN' | 'USER' | null

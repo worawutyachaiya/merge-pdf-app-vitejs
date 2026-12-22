@@ -1,5 +1,6 @@
 import { useDocumentWorkflow } from '@/_workspace/pages/merge-pdf/DocumentWorkflowContext'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { PageLayout } from '@/_workspace/pages/merge-pdf/pageLayout'
 
 import type MergePdfServices from '@/_workspace/services/merge-pdf/MergePdfServices'
 import type { MergePdfDetail } from '@/_workspace/types/merge-pdf/MergePdf'
@@ -84,16 +85,27 @@ export const useMergePdfPagePreview = (
   deskew: number,
   enabled: boolean,
   preparedPdf?: Blob,
-  sourcePage?: number
+  sourcePage?: number,
+  layout?: PageLayout
 ) => {
   const { services: MergePdfServices, queryKey: key } = useDocumentWorkflow()
   return useQuery({
-    queryKey: [key, 'page-preview', jobId, pageId, rotation, deskew],
+    queryKey: [
+      key,
+      'page-preview',
+      jobId,
+      pageId,
+      rotation,
+      deskew,
+      layout?.scalePercent,
+      layout?.offsetX,
+      layout?.offsetY
+    ],
     queryFn: async ({ signal }) =>
       (
         await (preparedPdf
-          ? MergePdfServices.preparedPagePreview(preparedPdf, sourcePage ?? 1, rotation, deskew, signal)
-          : MergePdfServices.pagePreview(jobId ?? 0, pageId ?? 0, signal, rotation, deskew))
+          ? MergePdfServices.preparedPagePreview(preparedPdf, sourcePage ?? 1, rotation, deskew, signal, layout)
+          : MergePdfServices.pagePreview(jobId ?? 0, pageId ?? 0, signal, rotation, deskew, layout))
       ).data,
     enabled: enabled && jobId !== null && pageId !== null,
     staleTime: 300_000,

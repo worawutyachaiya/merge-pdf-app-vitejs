@@ -57,6 +57,7 @@ import { formatMergePdfSearchDate, formatMergePdfSearchDay } from './validationS
 
 import { useDocumentWorkflow } from './DocumentWorkflowContext'
 import ExportRecordImport from '../export-control/ExportRecordImport'
+import ExportBulkUpload from '../export-control/ExportBulkUpload'
 import ExportDataButton from '../export-control/ExportDataButton'
 import ExportInvoiceCell from '../export-control/ExportInvoiceCell'
 import ExportRecordEditModal from '../export-control/ExportRecordEditModal'
@@ -145,8 +146,8 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
   type SortColumn = (typeof sortableColumns)[number]
   const sortBy: SortColumn = sortableColumns.includes(firstSort?.id as SortColumn)
     ? (firstSort.id as SortColumn)
-    : isExport
-      ? 'JOB_TITLE' // no sort chosen: Export lists by INDEX, newest first
+    : isExportFamily
+      ? 'JOB_TITLE' // ทั้ง 3 เมนู Export ให้ Index ล่าสุดขึ้นก่อนตาม UAT
       : 'UPDATE_DATE'
   const listParams: Parameters<typeof useMergePdfJobs>[0] = {
     search: filters.documentName,
@@ -540,6 +541,7 @@ const MergePdfSearchResult = ({ onOpen, onAdd, creatingDraft, refreshVersion }: 
                   jobIds={(jobs.data?.data.ResultOnDb ?? []).map(job => job.JOB_ID)}
                 />
                 <Divider orientation='vertical' flexItem />
+                <ExportBulkUpload />
                 <ExportRecordImport />
               </Stack>
             )
