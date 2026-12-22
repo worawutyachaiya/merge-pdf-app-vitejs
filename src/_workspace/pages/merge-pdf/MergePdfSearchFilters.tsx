@@ -26,6 +26,9 @@ import { declarationStatusOptions, mergePdfStatusOptions, type MergePdfListValue
 
 import { useDocumentWorkflow } from './DocumentWorkflowContext'
 import { initialDateRangeOpen } from './dateRangeFilters'
+import TeamMemberFilterField from './TeamMemberFilterField'
+import { useUserTeams } from '@/_workspace/react-query/hooks/useUserTeams'
+import { exportMemberOptions } from '@/_workspace/pages/common-settings/userTeams'
 
 interface Props {
   onSearch: (filters: MergePdfListValues['searchFilters']) => void
@@ -40,6 +43,9 @@ const MergePdfSearchFilters = ({ onSearch }: Props) => {
     initialDateRangeOpen(isExportFamily, getValues('searchFilters'))
   )
   const { setIsEnableFetching, setPagination } = useDxContext()
+  // โหลดรายชื่อเฉพาะเมนู Export ถ้าโหลดไม่ได้ก็ยังพิมพ์รหัสเองได้
+  const teamQuery = useUserTeams(isExportFamily)
+  const exportMembers = exportMemberOptions(teamQuery.data?.data.Status ? teamQuery.data.data.ResultOnDb : [])
   const search = () => {
     onSearch(getValues('searchFilters'))
     setPagination({ pageIndex: 0, pageSize: getValues('searchResults.pageSize') ?? 10 })
@@ -294,15 +300,24 @@ const MergePdfSearchFilters = ({ onSearch }: Props) => {
                             <Controller
                               name={`searchFilters.${group.by}`}
                               control={control}
-                              render={({ field }) => (
-                                <CustomTextField
-                                  {...field}
-                                  fullWidth
-                                  label={`${group.title} By`}
-                                  placeholder='Enter ...'
-                                  autoComplete='off'
-                                />
-                              )}
+                              render={({ field }) =>
+                                isExportFamily ? (
+                                  <TeamMemberFilterField
+                                    label={`${group.title} By`}
+                                    value={field.value ?? ''}
+                                    options={exportMembers}
+                                    onChange={field.onChange}
+                                  />
+                                ) : (
+                                  <CustomTextField
+                                    {...field}
+                                    fullWidth
+                                    label={`${group.title} By`}
+                                    placeholder='Enter ...'
+                                    autoComplete='off'
+                                  />
+                                )
+                              }
                             />
                           </Grid>
                           {(['From', 'To'] as const).map(bound => {

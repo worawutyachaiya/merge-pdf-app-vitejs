@@ -14,12 +14,13 @@ import {
   Stack,
   Typography
 } from '@mui/material'
+import { useDropzone } from 'react-dropzone'
 import { useCheckPermission } from '@/_template/CheckPermission'
 import DialogCloseButton from '@/components/dialogs/DialogCloseButton'
 import Transition from '@/components/TransitionDialog'
 import { useDocumentWorkflow } from '../merge-pdf/DocumentWorkflowContext'
 import type { ExportBulkUploadResult } from '@/_workspace/types/merge-pdf/ExportRecord'
-import { BULK_UPLOAD_LIMIT, bulkUploadIssue, bulkUploadRows } from './bulkUpload'
+import { BULK_UPLOAD_LIMIT, bulkUploadIssue, bulkUploadRows, droppedFiles } from './bulkUpload'
 
 const serverIssues = (error: unknown): { message: string; issues: string[] } => {
   if (error instanceof AxiosError) {
@@ -48,6 +49,16 @@ export default function ExportBulkUpload() {
   const rows = useMemo(() => bulkUploadRows(files), [files])
   const issue = files.length ? bulkUploadIssue(rows) : null
 
+  const { getRootProps, isDragActive } = useDropzone({
+    noClick: true,
+    noKeyboard: true,
+    disabled: uploading || !!result,
+    onDrop: (accepted, rejected) => {
+      // แทนที่รายการเดิมเหมือนกด Choose PDFs ใหม่
+      setError(null)
+      setFiles(droppedFiles<File>(accepted, rejected))
+    }
+  })
   const reset = () => {
     setFiles([])
     setError(null)
@@ -109,7 +120,14 @@ export default function ExportBulkUpload() {
             <i className='tabler-x' />
           </DialogCloseButton>
         </DialogTitle>
-        <DialogContent>
+        <DialogContent
+          {...getRootProps()}
+          sx={{
+            outline: isDragActive ? '2px dashed var(--mui-palette-success-main)' : 'none',
+            outlineOffset: -8,
+            bgcolor: isDragActive ? 'action.hover' : undefined
+          }}
+        >
           <Stack spacing={3}>
             <Typography variant='body2' color='text.secondary'>
               Name each PDF with its index, for example E26-0001.pdf. Pages are added to that draft and sorted by
@@ -120,11 +138,13 @@ export default function ExportBulkUpload() {
               <Button variant='outlined' disabled={uploading || !!result} onClick={() => input.current?.click()}>
                 Choose PDFs
               </Button>
-              {files.length > 0 && (
-                <Typography variant='body2' color='text.secondary'>
-                  {files.length} file{files.length === 1 ? '' : 's'} selected
-                </Typography>
-              )}
+              <Typography variant='body2' color='text.secondary'>
+                {isDragActive
+                  ? 'Drop the PDFs to add them'
+                  : files.length > 0
+                    ? `${files.length} file${files.length === 1 ? '' : 's'} selected`
+                    : 'or drag PDFs into this window'}
+              </Typography>
               <input
                 ref={input}
                 hidden

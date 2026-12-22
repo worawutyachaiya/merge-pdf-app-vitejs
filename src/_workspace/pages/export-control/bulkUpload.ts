@@ -46,3 +46,9 @@ export const bulkUploadIssue = (rows: readonly BulkUploadRow[]): string | null =
       : rows.some(row => row.problem)
         ? 'Fix the highlighted files before uploading'
         : null
+
+// ไฟล์ที่ dropzone ปฏิเสธต้องแสดงด้วย ผู้ใช้จะได้เห็นว่าไฟล์ไหนผิด แทนที่จะหายไปเงียบๆ
+export const droppedFiles = <T>(accepted: readonly T[], rejected: readonly { file: T }[]): T[] => [
+  ...accepted,
+  ...rejected.map(item => item.file)
+]

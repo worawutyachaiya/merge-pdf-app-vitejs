@@ -5,7 +5,8 @@ import {
   BULK_UPLOAD_MAX_BYTES,
   bulkUploadIndex,
   bulkUploadIssue,
-  bulkUploadRows
+  bulkUploadRows,
+  droppedFiles
 } from '../src/_workspace/pages/export-control/bulkUpload'
 
 // ชื่อไฟล์สมมติ
@@ -47,4 +48,19 @@ test('UAT: selected files show every problem before upload', () => {
   )
   assert.equal(bulkUploadIssue(many), 'Select at most 20 PDFs at a time')
   assert.equal(bulkUploadIssue(many.slice(0, 20)), null)
+})
+
+test('UAT: dropped PDFs include files the drop zone rejected so their problem is shown', () => {
+  const accepted = [{ name: 'E26-0001.pdf', size: 10 }]
+  const rejected = [{ file: { name: 'E26-0002.docx', size: 10 } }]
+  const files = droppedFiles(accepted, rejected)
+  assert.deepEqual(
+    files.map(file => file.name),
+    ['E26-0001.pdf', 'E26-0002.docx']
+  )
+  assert.deepEqual(
+    bulkUploadRows(files).map(row => row.problem),
+    [null, 'Only PDF files can be uploaded']
+  )
+  assert.deepEqual(droppedFiles([], []), [])
 })
