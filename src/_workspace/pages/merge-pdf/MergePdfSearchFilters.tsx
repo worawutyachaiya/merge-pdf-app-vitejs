@@ -25,15 +25,20 @@ import AppReactDatepicker from '@/libs/styles/AppReactDatepicker'
 import { declarationStatusOptions, mergePdfStatusOptions, type MergePdfListValues } from './validationSchema'
 
 import { useDocumentWorkflow } from './DocumentWorkflowContext'
+import { initialDateRangeOpen } from './dateRangeFilters'
 
 interface Props {
   onSearch: (filters: MergePdfListValues['searchFilters']) => void
 }
 
 const MergePdfSearchFilters = ({ onSearch }: Props) => {
-  const { isGeneral, isExport } = useDocumentWorkflow()
+  const { isGeneral, isExport, isExportFamily } = useDocumentWorkflow()
   const [collapse, setCollapse] = useState(false)
   const { control, getValues, handleSubmit, setValue } = useFormContext<MergePdfListValues>()
+
+  const [dateRangeOpen, setDateRangeOpen] = useState(() =>
+    initialDateRangeOpen(isExportFamily, getValues('searchFilters'))
+  )
   const { setIsEnableFetching, setPagination } = useDxContext()
   const search = () => {
     onSearch(getValues('searchFilters'))
@@ -239,105 +244,132 @@ const MergePdfSearchFilters = ({ onSearch }: Props) => {
             )}
             <Grid size={12}>
               <Divider textAlign='left'>
-                <Typography variant='body2' color='primary' sx={{ color: 'var(--primary-color)' }}>
-                  Date range
-                </Typography>
+                {isExportFamily ? (
+                  <Button
+                    size='small'
+                    variant='text'
+                    aria-expanded={dateRangeOpen}
+                    aria-controls='merge-pdf-date-range'
+                    onClick={() => setDateRangeOpen(value => !value)}
+                    endIcon={<i className={classNames(dateRangeOpen ? 'tabler-chevron-up' : 'tabler-chevron-down')} />}
+                    sx={{ color: 'var(--primary-color)', textTransform: 'none', px: 1 }}
+                  >
+                    Date range
+                  </Button>
+                ) : (
+                  <Typography variant='body2' color='primary' sx={{ color: 'var(--primary-color)' }}>
+                    Date range
+                  </Typography>
+                )}
               </Divider>
             </Grid>
-            {(
-              [
-                {
-                  title: 'Created',
-                  by: 'createdBy',
-                  from: 'createDateFrom',
-                  to: 'createDateTo'
-                },
-                {
-                  title: 'Updated',
-                  by: 'updatedBy',
-                  from: 'updateDateFrom',
-                  to: 'updateDateTo'
-                }
-              ] as const
-            ).map(group => (
-              <Grid key={group.title} size={{ xs: 12, lg: 6 }}>
-                <Box sx={{ border: '1px solid var(--mui-palette-divider)', borderRadius: 1, p: 3, height: '100%' }}>
-                  <Typography variant='body2' sx={{ mb: 3 }}>
-                    {group.title}
-                  </Typography>
-                  <Grid container spacing={3}>
-                    <Grid size={{ xs: 12, sm: 4 }}>
-                      <Controller
-                        name={`searchFilters.${group.by}`}
-                        control={control}
-                        render={({ field }) => (
-                          <CustomTextField
-                            {...field}
-                            fullWidth
-                            label={`${group.title} By`}
-                            placeholder='Enter ...'
-                            autoComplete='off'
-                          />
-                        )}
-                      />
-                    </Grid>
-                    {(['From', 'To'] as const).map(bound => {
-                      const fieldName = group[bound === 'From' ? 'from' : 'to']
-                      const otherFieldName = group[bound === 'From' ? 'to' : 'from']
+            <Grid size={12}>
+              <Collapse in={dateRangeOpen} id='merge-pdf-date-range'>
+                <Grid container spacing={4}>
+                  {(
+                    [
+                      {
+                        title: 'Created',
+                        by: 'createdBy',
+                        from: 'createDateFrom',
+                        to: 'createDateTo'
+                      },
+                      {
+                        title: 'Updated',
+                        by: 'updatedBy',
+                        from: 'updateDateFrom',
+                        to: 'updateDateTo'
+                      }
+                    ] as const
+                  ).map(group => (
+                    <Grid key={group.title} size={{ xs: 12, lg: 6 }}>
+                      <Box
+                        sx={{ border: '1px solid var(--mui-palette-divider)', borderRadius: 1, p: 3, height: '100%' }}
+                      >
+                        <Typography variant='body2' sx={{ mb: 3 }}>
+                          {group.title}
+                        </Typography>
+                        <Grid container spacing={3}>
+                          <Grid size={{ xs: 12, sm: 4 }}>
+                            <Controller
+                              name={`searchFilters.${group.by}`}
+                              control={control}
+                              render={({ field }) => (
+                                <CustomTextField
+                                  {...field}
+                                  fullWidth
+                                  label={`${group.title} By`}
+                                  placeholder='Enter ...'
+                                  autoComplete='off'
+                                />
+                              )}
+                            />
+                          </Grid>
+                          {(['From', 'To'] as const).map(bound => {
+                            const fieldName = group[bound === 'From' ? 'from' : 'to']
+                            const otherFieldName = group[bound === 'From' ? 'to' : 'from']
 
-                      return (
-                        <Grid key={fieldName} size={{ xs: 12, sm: 4 }}>
-                          <Controller
-                            name={`searchFilters.${fieldName}`}
-                            control={control}
-                            render={({ field: { value, onChange, ...field } }) => (
-                              <AppReactDatepicker
-                                {...field}
-                                id={`merge-pdf-${fieldName}`}
-                                selected={value}
-                                onChange={(date: Date | null) => {
-                                  if (!date) {
-                                    onChange(null)
-                                    if (bound === 'From') {
-                                      setValue(`searchFilters.${otherFieldName}`, null, {
-                                        shouldDirty: true,
-                                        shouldValidate: true
-                                      })
-                                    }
-                                    return
-                                  }
-                                  const nextDate = new Date(date)
-                                  if (!value)
-                                    nextDate.setHours(bound === 'From' ? 8 : 20, bound === 'From' ? 0 : 30, 0, 0)
-                                  const otherDate = getValues(`searchFilters.${otherFieldName}`)
-                                  if (otherDate && (bound === 'From' ? nextDate > otherDate : nextDate < otherDate)) {
-                                    setValue(`searchFilters.${otherFieldName}`, null, {
-                                      shouldDirty: true,
-                                      shouldValidate: true
-                                    })
-                                  }
-                                  onChange(nextDate)
-                                }}
-                                isClearable
-                                showTimeSelect
-                                timeFormat='HH:mm'
-                                timeIntervals={15}
-                                showMonthDropdown
-                                showYearDropdown
-                                dropdownMode='select'
-                                dateFormat='yyyy-MMM-dd HH:mm'
-                                placeholderText='Select ...'
-                                customInput={<CustomTextField fullWidth label={`${group.title} Date [${bound}]`} />}
-                              />
-                            )}
-                          />
+                            return (
+                              <Grid key={fieldName} size={{ xs: 12, sm: 4 }}>
+                                <Controller
+                                  name={`searchFilters.${fieldName}`}
+                                  control={control}
+                                  render={({ field: { value, onChange, ...field } }) => (
+                                    <AppReactDatepicker
+                                      {...field}
+                                      id={`merge-pdf-${fieldName}`}
+                                      selected={value}
+                                      onChange={(date: Date | null) => {
+                                        if (!date) {
+                                          onChange(null)
+                                          if (bound === 'From') {
+                                            setValue(`searchFilters.${otherFieldName}`, null, {
+                                              shouldDirty: true,
+                                              shouldValidate: true
+                                            })
+                                          }
+                                          return
+                                        }
+                                        const nextDate = new Date(date)
+                                        if (!value)
+                                          nextDate.setHours(bound === 'From' ? 8 : 20, bound === 'From' ? 0 : 30, 0, 0)
+                                        const otherDate = getValues(`searchFilters.${otherFieldName}`)
+                                        if (
+                                          otherDate &&
+                                          (bound === 'From' ? nextDate > otherDate : nextDate < otherDate)
+                                        ) {
+                                          setValue(`searchFilters.${otherFieldName}`, null, {
+                                            shouldDirty: true,
+                                            shouldValidate: true
+                                          })
+                                        }
+                                        onChange(nextDate)
+                                      }}
+                                      isClearable
+                                      showTimeSelect
+                                      timeFormat='HH:mm'
+                                      timeIntervals={15}
+                                      showMonthDropdown
+                                      showYearDropdown
+                                      dropdownMode='select'
+                                      dateFormat='yyyy-MMM-dd HH:mm'
+                                      placeholderText='Select ...'
+                                      customInput={
+                                        <CustomTextField fullWidth label={`${group.title} Date [${bound}]`} />
+                                      }
+                                    />
+                                  )}
+                                />
+                              </Grid>
+                            )
+                          })}
                         </Grid>
-                      )
-                    })}
-                  </Grid>
-                </Box>
-              </Grid>
-            ))}
+                      </Box>
+                    </Grid>
+                  ))}
+                </Grid>
+              </Collapse>
+            </Grid>
             <Grid className='flex gap-4' size={12}>
               <Button variant='contained' type='submit'>
                 Search

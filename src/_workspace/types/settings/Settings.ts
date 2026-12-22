@@ -12,3 +12,9 @@ export type DocumentOrderItem = { name: string; enabled: boolean } & (
   | { categoryId: number; revisionNo: number }
   | { categoryId: null }
 )
+
+export interface OtherDescription {
+  DESCRIPTION_ID: number
+  DESCRIPTION_NAME: string
+  SORT_ORDER: number
+}

@@ -8,6 +8,7 @@ import type { MergePdfDocument, MergePdfPage } from '@/_workspace/types/merge-pd
 import SelectCustom from '@/components/react-select/SelectCustom'
 
 import MergePdfPageThumbnail from './MergePdfPageThumbnail'
+import { pageLayout } from './pageLayout'
 import { useDocumentWorkflow } from './DocumentWorkflowContext'
 
 interface Props {
@@ -172,6 +173,7 @@ const SortablePage = ({
             pageId={page.PAGE_ID}
             rotation={page.ROTATION_DEGREES}
             deskew={page.DESKEW_DEGREES ?? 0}
+            layout={pageLayout(page)}
             enabled={visible}
             label={`Page ${page.SORT_ORDER} preview`}
             localImage={localImage}

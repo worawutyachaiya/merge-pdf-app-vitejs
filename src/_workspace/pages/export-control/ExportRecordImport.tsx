@@ -172,6 +172,24 @@ export default function ExportRecordImport() {
       setOperation(null)
     }
   }
+  const [downloadingTemplate, setDownloadingTemplate] = useState(false)
+  const downloadTemplate = async () => {
+    setDownloadingTemplate(true)
+    try {
+      const response = await services.exportRecordTemplate()
+      const url = URL.createObjectURL(response.data)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'Export_Record_Template.xlsx'
+      link.click()
+      // หน่วงก่อน revoke เพราะบาง browser ยังอ่าน blob ไม่เสร็จตอน click() คืนค่า
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch {
+      setError('Unable to download the Export Record template')
+    } finally {
+      setDownloadingTemplate(false)
+    }
+  }
   const close = () => {
     if (!busy) {
       setOpen(false)
@@ -228,6 +246,14 @@ export default function ExportRecordImport() {
             <Stack direction='row' alignItems='center' useFlexGap flexWrap='wrap' spacing={2} sx={{ flexShrink: 0 }}>
               <Button variant='outlined' disabled={busy || !!result} onClick={() => input.current?.click()}>
                 {operation === 'preview' ? 'Reading file…' : 'Choose Excel'}
+              </Button>
+              <Button
+                variant='text'
+                startIcon={<i className='tabler-download' />}
+                disabled={downloadingTemplate}
+                onClick={() => void downloadTemplate()}
+              >
+                {downloadingTemplate ? 'Downloading…' : 'Download template'}
               </Button>
               <input
                 ref={input}

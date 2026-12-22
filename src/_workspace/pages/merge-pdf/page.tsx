@@ -31,6 +31,7 @@ import {
   FormControlLabel,
   Grid,
   GlobalStyles,
+  Slider,
   Tab,
   Stack,
   Tabs,
@@ -44,7 +45,7 @@ import {
   useMergePdfDetail,
   useMergePdfPagePreview
 } from '@/_workspace/react-query/hooks/useMergePdf'
-import { useDocumentOrder } from '@/_workspace/react-query/hooks/useSettings'
+import { useDocumentOrder, useOtherDescriptions } from '@/_workspace/react-query/hooks/useSettings'
 import { type MergePdfDetail, type MergePdfDocument } from '@/_workspace/types/merge-pdf/MergePdf'
 import { ToastMessageError, ToastMessageSuccess } from '@/components/ToastMessage'
 import CustomTextField from '@/components/mui/TextField'
@@ -56,10 +57,24 @@ import Transition from '@/components/TransitionDialog'
 import SortablePage from './SortablePage'
 import PreviewThumbnail from './PreviewThumbnail'
 import FitPagePreview from './FitPagePreview'
+import OtherDescriptionField from './OtherDescriptionField'
 import type { CoverAnnotation } from './pageAnnotations'
 import { DEFAULT_STAMP_FONT_SIZE, jobStampCoordinates } from './stampPlacement'
 import MergePdfList from './MergePdfList'
 import MergePdfPageThumbnail from './MergePdfPageThumbnail'
+import {
+  centeredLayout,
+  DEFAULT_PAGE_LAYOUT,
+  isDefaultPageLayout,
+  isValidScale,
+  layoutColumns,
+  movedLayout,
+  pageLayout,
+  PAGE_SCALE_MAX,
+  PAGE_SCALE_MIN,
+  type PageLayout
+} from './pageLayout'
+import { renderContentBounds } from './pageContentBounds'
 import { categoryRanks, insertPagesByCategory, movePagesToPosition, sortPagesByCategory } from './pageOrder'
 import { useObjectUrl } from './useObjectUrl'
 import { updateDraftPages, reorderDraftPages, base64Pdf } from './editorDraft'
@@ -84,7 +99,7 @@ const errorMessage = (error: unknown): string => {
   return error instanceof Error ? error.message : 'Operation failed'
 }
 
-type Confirmation = { kind: 'complete' } | { kind: 'document'; id: number } | null
+type Confirmation = { kind: 'complete' } | { kind: 'reopen' } | { kind: 'document'; id: number } | null
 
 const EntryStatusCheckbox = ({
   source,
@@ -141,6 +156,14 @@ const MergePdfPage = () => {
   }
   const [selectedJobId, setSelectedJobId] = useState<number | null>(null)
   const categoryQuery = useDocumentOrder(!isGeneral)
+  const otherDescriptionQuery = useOtherDescriptions(isExportFamily)
+  const otherDescriptionOptions = useMemo(
+    () =>
+      otherDescriptionQuery.data?.data.Status
+        ? otherDescriptionQuery.data.data.ResultOnDb.map(row => row.DESCRIPTION_NAME)
+        : [],
+    [otherDescriptionQuery.data]
+  )
   const categories = isGeneral ? [] : categoryQuery.data?.data.Status ? categoryQuery.data.data.ResultOnDb : undefined
   const enabledCategories = categories?.filter(category => category.IS_ENABLED === 1) ?? []
   const standardImportTypes = isExportFamily ? enabledCategories.map(category => category.CATEGORY_ID) : [1, 2, 4, 9]
@@ -157,6 +180,9 @@ const MergePdfPage = () => {
   const [previewZoom, setPreviewZoom] = useState<number | null>(null)
   const coverClipboard = useRef<CoverAnnotation | null>(null)
   const [deskewInput, setDeskewInput] = useState('0')
+  const [scaleInput, setScaleInput] = useState('100')
+  const [centering, setCentering] = useState(false)
+  const [movingContent, setMovingContent] = useState(false)
   const [movePosition, setMovePosition] = useState('')
   const [checkedPageIds, setCheckedPageIds] = useState<number[]>([])
   const [batchCategoryId, setBatchCategoryId] = useState<number | null>(null)
@@ -360,8 +386,44 @@ const MergePdfPage = () => {
       )
     }))
   }
+  // ย่อขยาย/ลาก/จัดกลาง ใช้ได้ทั้ง Import (Combination) และ Export ทั้ง 3 เมนู แต่ไม่รวม General
+  const canAdjustLayout = !isGeneral
+  const selectedLayout = pageLayout(selectedPage)
+  // เปลี่ยนหน้าแล้วปิดโหมดลาก เพื่อไม่ให้เผลอลากหน้าถัดไปแทนการวาง E-stamp
+  useEffect(() => setMovingContent(false), [selectedPage?.PAGE_ID, previewOpen])
+  useEffect(() => {
+    setScaleInput(String(selectedPage?.CONTENT_SCALE_PERCENT ?? 100))
+  }, [selectedPage?.PAGE_ID, selectedPage?.CONTENT_SCALE_PERCENT, previewOpen])
+  const scaleValue = Number(scaleInput)
+  const validScale = scaleInput.trim() !== '' && isValidScale(scaleValue)
+  const changeLayout = (layout: PageLayout) => {
+    if (!selectedPage || busy) return
+    setCheckedPageIds([])
+    void changeDraft(current => ({
+      ...current,
+      pages: current.pages.map(page =>
+        page.PAGE_ID === selectedPage.PAGE_ID ? { ...page, ...layoutColumns(layout) } : page
+      )
+    }))
+  }
+  const moveContent = (move: { x: number; y: number }) => {
+    if (!selectedPage || busy) return false
+    const next = movedLayout(selectedLayout, move, selectedPage.ROTATION_DEGREES)
+    if (next.offsetX === selectedLayout.offsetX && next.offsetY === selectedLayout.offsetY) return false
+    changeLayout(next)
+    return true
+  }
+  const commitScale = (value = scaleValue) => {
+    if (!selectedPage || busy) return
+    if (!isValidScale(value)) {
+      setScaleInput(String(selectedLayout.scalePercent))
+      return
+    }
+    if (value !== selectedLayout.scalePercent) changeLayout({ ...selectedLayout, scalePercent: value })
+  }
   const closePagePreview = () => {
     commitDeskew()
+    if (canAdjustLayout) commitScale()
     setPreviewOpen(false)
   }
   const previewQuery = useMergePdfPagePreview(
@@ -371,8 +433,26 @@ const MergePdfPage = () => {
     selectedPage?.DESKEW_DEGREES ?? 0,
     previewOpen,
     selectedPage ? pendingUploads[selectedPage.DOCUMENT_ID]?.pdf : undefined,
-    selectedPage?.SOURCE_PAGE_NUMBER
+    selectedPage?.SOURCE_PAGE_NUMBER,
+    selectedLayout
   )
+  // วัดจาก preview ที่รวม rotate/deskew/scale ปัจจุบันแล้ว เพื่อให้กดซ้ำแล้วได้ตำแหน่งเดิม
+  const centerContent = async () => {
+    if (!selectedPage || !previewQuery.data || busy) return
+    setCentering(true)
+    try {
+      const bounds = await renderContentBounds(previewQuery.data)
+      if (!bounds) {
+        ToastMessageError({ message: 'No content was found on this page to center' })
+        return
+      }
+      changeLayout(centeredLayout(selectedLayout, bounds, selectedPage.ROTATION_DEGREES))
+    } catch (error) {
+      ToastMessageError({ message: errorMessage(error) })
+    } finally {
+      setCentering(false)
+    }
+  }
   const previewUrl = useObjectUrl(previewOpen ? previewQuery.data : undefined)
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -737,6 +817,9 @@ const MergePdfPage = () => {
         if (confirmAction.kind === 'complete') {
           firstDetail(await actions.complete.mutateAsync())
           closeEditor()
+        } else if (confirmAction.kind === 'reopen') {
+          firstDetail(await actions.saveDraft.mutateAsync())
+          closeEditor()
         } else {
           firstDetail(
             await actions.remove.mutateAsync({
@@ -748,7 +831,11 @@ const MergePdfPage = () => {
         }
         setConfirmAction(null)
       },
-      confirmAction?.kind === 'complete' ? 'Merged PDF saved' : undefined
+      confirmAction?.kind === 'complete'
+        ? 'Merged PDF saved'
+        : confirmAction?.kind === 'reopen'
+          ? 'Saved as Draft'
+          : undefined
     )
 
   const download = (publicationId: number, fileName: string) =>
@@ -1662,6 +1749,17 @@ const MergePdfPage = () => {
                     Save Draft &amp; Return
                   </Button>
                 )}
+                {/* UAT Export: เอกสาร Completed ที่แก้แล้วยังไม่ครบ ให้เก็บเป็น Draft ได้ จึงต้องยืนยันก่อนเพราะสถานะจะเปลี่ยน */}
+                {hasCompleted && isExportFamily && detail.job.STATUS === 'COMPLETED' && (
+                  <Button variant='contained' disabled={busy} onClick={() => setConfirmAction({ kind: 'reopen' })}>
+                    Save as Draft &amp; Return
+                  </Button>
+                )}
+                {hasCompleted && isExportFamily && detail.job.STATUS === 'DRAFT' && (
+                  <Button variant='contained' disabled={busy} onClick={saveDraft}>
+                    Save Draft &amp; Return
+                  </Button>
+                )}
                 <Button
                   variant='contained'
                   color='success'
@@ -1792,6 +1890,7 @@ const MergePdfPage = () => {
                           }
                     }
                     visualDeskew={validDeskew ? deskewAngle - savedDeskew : 0}
+                    onContentMove={canAdjustLayout && movingContent && !busy ? moveContent : undefined}
                     stamp={
                       !isGeneral && selectedPageIndex === 0
                         ? {
@@ -1876,7 +1975,22 @@ const MergePdfPage = () => {
                       <Typography variant='body2' color='text.secondary'>
                         Source page {selectedPage.SOURCE_PAGE_NUMBER} · Rotation {selectedPage.ROTATION_DEGREES}°
                       </Typography>
-                      {(isGeneral || selectedPage.CATEGORY_ID === 10) && (
+                      {isExportFamily && selectedPage.CATEGORY_ID === 10 && (
+                        <OtherDescriptionField
+                          value={selectedPage.DESCRIPTION ?? ''}
+                          options={otherDescriptionOptions}
+                          disabled={busy}
+                          onChange={value =>
+                            void changeDraft(current => ({
+                              ...current,
+                              pages: current.pages.map(page =>
+                                page.PAGE_ID === selectedPage.PAGE_ID ? { ...page, DESCRIPTION: value || null } : page
+                              )
+                            }))
+                          }
+                        />
+                      )}
+                      {(isGeneral || (!isExportFamily && selectedPage.CATEGORY_ID === 10)) && (
                         <CustomTextField
                           label='Page description (optional)'
                           fullWidth
@@ -1922,6 +2036,80 @@ const MergePdfPage = () => {
                         helperText='-15 to 15 degrees · positive rotates left'
                         inputProps={{ min: -15, max: 15, step: 0.1 }}
                       />
+                      {canAdjustLayout && (
+                        <Stack spacing={1}>
+                          <Stack direction='row' spacing={2} alignItems='center'>
+                            <Slider
+                              aria-label='Page scale'
+                              size='small'
+                              min={PAGE_SCALE_MIN}
+                              max={PAGE_SCALE_MAX}
+                              step={1}
+                              value={validScale ? scaleValue : selectedLayout.scalePercent}
+                              disabled={busy}
+                              onChange={(_, value) => setScaleInput(String(value))}
+                              onChangeCommitted={(_, value) => commitScale(Number(value))}
+                              sx={{ flex: 1 }}
+                            />
+                            <CustomTextField
+                              type='number'
+                              label='Scale (%)'
+                              value={scaleInput}
+                              disabled={busy}
+                              onChange={event => setScaleInput(event.target.value)}
+                              onBlur={() => commitScale()}
+                              onKeyDown={event => {
+                                if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
+                                  event.preventDefault()
+                                  event.target.blur()
+                                }
+                              }}
+                              error={scaleInput !== '' && !validScale}
+                              inputProps={{ min: PAGE_SCALE_MIN, max: PAGE_SCALE_MAX, step: 1 }}
+                              sx={{ width: 110 }}
+                            />
+                          </Stack>
+                          <Typography variant='caption' color='text.secondary'>
+                            {PAGE_SCALE_MIN}% to {PAGE_SCALE_MAX}% · paper size stays the same
+                            {movingContent && ' · drag the page in the preview, or use arrow keys'}
+                          </Typography>
+                          <Button
+                            fullWidth
+                            variant={movingContent ? 'contained' : 'outlined'}
+                            disabled={busy}
+                            aria-pressed={movingContent}
+                            startIcon={<i className='tabler-arrows-move' />}
+                            onClick={() => setMovingContent(value => !value)}
+                          >
+                            {movingContent ? 'Done moving' : 'Move content'}
+                          </Button>
+                          <Stack direction='row' spacing={2}>
+                            <Button
+                              variant='outlined'
+                              sx={{ flex: 1 }}
+                              disabled={busy || centering || !previewQuery.data || previewQuery.isFetching}
+                              startIcon={
+                                centering ? <CircularProgress size={16} /> : <i className='tabler-focus-centered' />
+                              }
+                              onClick={() => void centerContent()}
+                            >
+                              Center
+                            </Button>
+                            <Button
+                              variant='outlined'
+                              color='secondary'
+                              sx={{ flex: 1 }}
+                              disabled={busy || isDefaultPageLayout(selectedLayout)}
+                              onClick={() => {
+                                setScaleInput('100')
+                                changeLayout(DEFAULT_PAGE_LAYOUT)
+                              }}
+                            >
+                              Reset
+                            </Button>
+                          </Stack>
+                        </Stack>
+                      )}
                       <Stack direction='row' spacing={2}>
                         <Button
                           variant='outlined'
@@ -2041,10 +2229,18 @@ const MergePdfPage = () => {
         onConfirmClick={() => void confirm()}
         onCloseClick={() => setConfirmAction(null)}
         isLoading={busy}
-        isDelete={confirmAction?.kind !== 'complete'}
+        isDelete={confirmAction?.kind === 'document'}
         confirmDisabled={confirmAction?.kind === 'complete' && !canComplete}
-        title={confirmAction?.kind === 'complete' ? saveLabel : 'Remove document'}
-        confirmLabel={confirmAction?.kind === 'complete' ? saveLabel : 'Remove'}
+        title={
+          confirmAction?.kind === 'complete'
+            ? saveLabel
+            : confirmAction?.kind === 'reopen'
+              ? 'Change status to Draft? The PDF already on the server is kept until you complete again.'
+              : 'Remove document'
+        }
+        confirmLabel={
+          confirmAction?.kind === 'complete' ? saveLabel : confirmAction?.kind === 'reopen' ? 'Save as Draft' : 'Remove'
+        }
       />
     </Grid>
   )

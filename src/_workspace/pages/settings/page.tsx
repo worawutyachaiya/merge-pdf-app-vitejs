@@ -2,6 +2,7 @@ import { Grid } from '@mui/material'
 import DxBreadCrumbs from '@/_template/DxBreadCrumbs'
 import DocumentOrderSettings from './DocumentOrderSettings'
 import AccountingEmailSettings from './AccountingEmailSettings'
+import OtherDescriptionSettings from './OtherDescriptionSettings'
 import { breadcrumbNavigation, MENU_NAME } from './env'
 import { DocumentWorkflowProvider, useDocumentWorkflow } from '../merge-pdf/DocumentWorkflowContext'
 
@@ -17,9 +18,14 @@ const SettingsContent = () => {
           }
         />
       </Grid>
-      <Grid size={{ xs: 12, lg: isExport ? 12 : 5 }}>
+      <Grid size={{ xs: 12, lg: isExport ? 7 : 5 }}>
         <DocumentOrderSettings />
       </Grid>
+      {isExport && (
+        <Grid size={{ xs: 12, lg: 5 }}>
+          <OtherDescriptionSettings />
+        </Grid>
+      )}
       {!isExport && (
         <Grid size={{ xs: 12, lg: 7 }}>
           <AccountingEmailSettings />

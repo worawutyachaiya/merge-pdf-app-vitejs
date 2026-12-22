@@ -12,9 +12,11 @@ import type { ResultDataResponseI } from '@/libs/axios/types/AxiosResponseInterf
 import type { AxiosRequestConfig, AxiosResponse } from 'axios'
 import { getUserData } from '@/utils/user-profile/userLoginProfile'
 import type { SystemFontInfo } from '@/_workspace/pages/merge-pdf/textFormatting'
+import type { PageLayout } from '@/_workspace/pages/merge-pdf/pageLayout'
 import type {
   ExportRecordEdit,
   ExportRecordImportResult,
+  ExportBulkUploadResult,
   ExportRecordPreview
 } from '@/_workspace/types/merge-pdf/ExportRecord'
 
@@ -46,6 +48,25 @@ export const createMergePdfServices = (root: string) =>
       data.append('file', file)
       return axiosRequest<ResultDataResponseI<ExportRecordPreview>>({
         url: `${root}/export-record/preview`,
+        method: 'POST',
+        data,
+        headers: { 'Content-Type': false }
+      })
+    }
+
+    static exportRecordTemplate() {
+      return axiosRequest<Blob>({
+        url: `${root}/export-record/template`,
+        method: 'POST',
+        responseType: 'blob'
+      })
+    }
+
+    static bulkUploadExportDocuments(files: File[]) {
+      const data = new FormData()
+      for (const file of files) data.append('files', file, file.name)
+      return auditRequest<ResultDataResponseI<ExportBulkUploadResult>>({
+        url: `${root}/jobs/bulk-documents`,
         method: 'POST',
         data,
         headers: { 'Content-Type': false }
@@ -124,12 +145,20 @@ export const createMergePdfServices = (root: string) =>
       })
     }
 
-    static preparedPagePreview(file: Blob, page: number, rotation: number, deskew: number, signal?: AbortSignal) {
+    static preparedPagePreview(
+      file: Blob,
+      page: number,
+      rotation: number,
+      deskew: number,
+      signal?: AbortSignal,
+      layout?: PageLayout
+    ) {
       const data = new FormData()
       data.append('file', file, 'preview.pdf')
       data.append('page', String(page))
       data.append('rotation', String(rotation))
       data.append('deskew', String(deskew))
+      if (layout) data.append('layout', JSON.stringify(layout))
       return auditRequest<Blob>({
         url: `${root}/editor/page-preview`,
         method: 'POST',
@@ -392,13 +421,20 @@ export const createMergePdfServices = (root: string) =>
       })
     }
 
-    static pagePreview(jobId: number, pageId: number, signal?: AbortSignal, rotation?: number, deskew?: number) {
+    static pagePreview(
+      jobId: number,
+      pageId: number,
+      signal?: AbortSignal,
+      rotation?: number,
+      deskew?: number,
+      layout?: PageLayout
+    ) {
       return axiosRequest<Blob>({
         url: `${root}/jobs/${jobId}/pages/${pageId}/preview`,
         method: 'POST',
         responseType: 'blob',
         signal,
-        data: { rotation, deskew }
+        data: { rotation, deskew, layout }
       })
     }
 

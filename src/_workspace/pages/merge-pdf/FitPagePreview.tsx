@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Box, Button, CircularProgress, GlobalStyles, IconButton, Stack, Tooltip, Typography } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
-import { getDocument, GlobalWorkerOptions, type PDFPageProxy } from 'pdfjs-dist'
+import { getDocument, GlobalWorkerOptions, type PDFPageProxy, type RenderTask } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import {
   DEFAULT_STAMP_FONT_SIZE,
@@ -15,6 +15,7 @@ import {
   type StampCoordinates
 } from './stampPlacement'
 import PageAnnotationLayer from './PageAnnotationLayer'
+import { createRenderQueue } from './renderQueue'
 import TextFormattingControls, { AnnotationColor } from './TextFormattingControls'
 import { annotationId, annotationLabels, duplicateCover, loadEStampImage, type CoverAnnotation, type PageAnnotation } from './pageAnnotations'
 import { fontVariant, isSystemFont, loadLocalSystemFonts, usesCustomFont, type SystemFontAvailability, type TextStyle } from './textFormatting'
@@ -46,9 +47,11 @@ interface Props {
   coverClipboard: React.RefObject<CoverAnnotation | null>
   onAnnotationsChange?: (items: PageAnnotation[]) => void
   onAnnotationBusyChange?: (busy: boolean) => void
+  // โหมดเลื่อนเนื้อหา (UAT ข้อ 7): ส่งระยะเป็นสัดส่วนของหน้าบนจอ
+  onContentMove?: (move: { x: number; y: number }) => boolean
 }
 
-export default function FitPagePreview({ previewUrl, pageNumber, zoom, setZoom, visualDeskew = 0, stamp, onStampMove, onStampSizeChange, onStampStyleChange, annotations = [], coverClipboard, onAnnotationsChange, onAnnotationBusyChange }: Props) {
+export default function FitPagePreview({ previewUrl, pageNumber, zoom, setZoom, visualDeskew = 0, stamp, onStampMove, onStampSizeChange, onStampStyleChange, annotations = [], coverClipboard, onAnnotationsChange, onAnnotationBusyChange, onContentMove }: Props) {
   const { services: MergePdfServices, queryKey } = useDocumentWorkflow()
   const root = useRef<HTMLDivElement | null>(null)
   const imageInput = useRef<HTMLInputElement | null>(null)
@@ -94,11 +97,17 @@ export default function FitPagePreview({ previewUrl, pageNumber, zoom, setZoom, 
   const [dragPosition, setDragPosition] = useState<StampCoordinates | null>(null)
   const pan = useRef<{ id: number; x: number; y: number; left: number; top: number } | null>(null)
   const [dragging, setDragging] = useState(false)
+  const contentDrag = useRef<{ id: number; x: number; y: number } | null>(null)
+  // คงตำแหน่งที่ลากไว้จนกว่า preview ใหม่จะมา เพื่อไม่ให้เนื้อหาเด้งกลับระหว่างรอ
+  const [contentShift, setContentShift] = useState<{ x: number; y: number } | null>(null)
   const [page, setPage] = useState<PDFPageProxy | null>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [retry, setRetry] = useState(0)
+  const [enqueueRender] = useState(createRenderQueue)
+  // ต้องอยู่หลังประกาศ error: ค่าใน dependency ถูกอ่านทันทีตอน render
+  useEffect(() => setContentShift(null), [previewUrl, error])
   useEffect(() => {
     if (!viewport.current) return
     const observer = new ResizeObserver(entries => {
@@ -165,30 +174,48 @@ export default function FitPagePreview({ previewUrl, pageNumber, zoom, setZoom, 
 
   useEffect(() => {
     if (!page || !canvas.current || !size.width || !size.height) return
-    const node = canvas.current,
-      screen = page.getViewport({ scale })
-    const density = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(16_000_000 / (screen.width * screen.height)))
-    const rendered = page.getViewport({ scale: scale * density })
-    node.width = Math.ceil(rendered.width)
-    node.height = Math.ceil(rendered.height)
-    const task = page.render({ canvas: node, viewport: rendered })
+    const node = canvas.current
     let disposed = false
+    let task: RenderTask | undefined
     setLoading(true)
-    void task.promise
-      .then(() => {
-        if (!disposed) setLoading(false)
-      })
-      .catch(cause => {
-        if (!disposed && cause?.name !== 'RenderingCancelledException') {
-          setError('Could not render this page')
+    // รอให้หยุดซูมก่อนค่อยวาด ระหว่างนั้นภาพเดิมยังยืดตามขนาด CSS ใหม่ ไม่ขาว/ไม่ดำ
+    const timer = window.setTimeout(() => {
+      void enqueueRender(async () => {
+        if (disposed) return
+        const screen = page.getViewport({ scale })
+        const density = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(16_000_000 / (screen.width * screen.height)))
+        const rendered = page.getViewport({ scale: scale * density })
+        // วาดลง canvas สำรองก่อน แล้วค่อยคัดลอก เพื่อไม่ล้างภาพที่แสดงอยู่ระหว่างวาด
+        const buffer = document.createElement('canvas')
+        buffer.width = Math.ceil(rendered.width)
+        buffer.height = Math.ceil(rendered.height)
+        try {
+          task = page.render({ canvas: buffer, viewport: rendered })
+          await task.promise
+          if (disposed) return
+          node.width = buffer.width
+          node.height = buffer.height
+          node.getContext('2d')?.drawImage(buffer, 0, 0)
           setLoading(false)
+        } catch (cause) {
+          if (!disposed && (cause as Error | undefined)?.name !== 'RenderingCancelledException') {
+            setError('Could not render this page')
+            setLoading(false)
+          }
+        } finally {
+          task = undefined
+          // คืนหน่วยความจำทันที canvas ใหญ่ค้างหลายอันทำให้ browser วาดเป็นจอดำ
+          buffer.width = 0
+          buffer.height = 0
         }
       })
+    }, 120)
     return () => {
       disposed = true
-      task.cancel()
+      window.clearTimeout(timer)
+      task?.cancel()
     }
-  }, [page, scale, size.width, size.height])
+  }, [page, scale, size.width, size.height, enqueueRender])
   const savedStampCoordinates = stamp?.coordinates ?? jobStampCoordinates({})
   const placedStamp = resizePreview?.coordinates ?? dragPosition ?? savedStampCoordinates
   const stampName = stamp?.name ?? ''
@@ -553,7 +580,7 @@ export default function FitPagePreview({ previewUrl, pageNumber, zoom, setZoom, 
                     height: dimensions?.height,
                     display: 'block',
                     pointerEvents: 'none',
-                    transform: `rotate(${-visualDeskew}deg)`
+                    transform: `${contentShift ? `translate(${contentShift.x}px, ${contentShift.y}px) ` : ''}rotate(${-visualDeskew}deg)`
                   }}
                 />
                 {dimensions && (
@@ -562,6 +589,68 @@ export default function FitPagePreview({ previewUrl, pageNumber, zoom, setZoom, 
                     onChange={onAnnotationsChange} />
                 )}
               </Box>
+              {onContentMove && dimensions && (
+                <Box
+                  role='button'
+                  tabIndex={0}
+                  aria-label='Move page content. Drag, or use arrow keys.'
+                  title='Drag to move the page content. Arrow keys move 1%, Shift moves 5%.'
+                  onPointerDown={event => {
+                    if (event.button !== 0) return
+                    event.stopPropagation()
+                    event.preventDefault()
+                    contentDrag.current = { id: event.pointerId, x: event.clientX, y: event.clientY }
+                    setContentShift({ x: 0, y: 0 })
+                    event.currentTarget.setPointerCapture(event.pointerId)
+                  }}
+                  onPointerMove={event => {
+                    const drag = contentDrag.current
+                    if (!drag || drag.id !== event.pointerId) return
+                    event.stopPropagation()
+                    setContentShift({ x: event.clientX - drag.x, y: event.clientY - drag.y })
+                  }}
+                  onPointerUp={event => {
+                    const drag = contentDrag.current
+                    if (!drag || drag.id !== event.pointerId) return
+                    event.stopPropagation()
+                    contentDrag.current = null
+                    const x = event.clientX - drag.x,
+                      y = event.clientY - drag.y
+                    if (event.currentTarget.hasPointerCapture(event.pointerId))
+                      event.currentTarget.releasePointerCapture(event.pointerId)
+                    // คลิกเฉยๆ ไม่ถือว่าเลื่อน
+                    if (Math.hypot(x, y) < 3) {
+                      setContentShift(null)
+                      return
+                    }
+                    // ชนขอบที่เลื่อนได้แล้วหรือค่าไม่เปลี่ยน preview จะไม่โหลดใหม่ จึงต้องคืนตำแหน่งเอง
+                    if (!onContentMove({ x: x / dimensions.width, y: y / dimensions.height })) setContentShift(null)
+                  }}
+                  onPointerCancel={() => {
+                    contentDrag.current = null
+                    setContentShift(null)
+                  }}
+                  onKeyDown={event => {
+                    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return
+                    event.preventDefault()
+                    event.stopPropagation()
+                    const step = event.shiftKey ? 0.05 : 0.01
+                    onContentMove({
+                      x: event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0,
+                      y: event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0
+                    })
+                  }}
+                  sx={{
+                    position: 'absolute',
+                    inset: 0,
+                    zIndex: 20,
+                    cursor: 'move !important',
+                    outline: '2px dashed',
+                    outlineColor: 'primary.main',
+                    outlineOffset: -2
+                  }}
+                />
+              )}
               {stamp && page && hasLoadedIndexFont && (
                 <Box
                   role={onStampMove ? 'button' : undefined}
