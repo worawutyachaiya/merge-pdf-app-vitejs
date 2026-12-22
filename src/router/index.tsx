@@ -23,7 +23,7 @@ const Router = () => {
               />
             }
           >
-            <Route path='/home' element={<Navigate to='/merge-pdf' replace />} />
+            <Route path='/home' element={<Navigate to='/' replace />} />
             {/* Your routes */}
             {router}
           </Route>
@@ -40,7 +40,7 @@ const Router = () => {
             />
           }
         >
-          <Route path='*' element={<Navigate to='/merge-pdf' replace />} />
+          <Route path='*' element={<Navigate to='/' replace />} />
         </Route>
       </Routes>
     </Suspense>
